@@ -26,6 +26,9 @@ struct OrdoTodoApp: App {
         .onChange(of: phase) { _, newPhase in
             if newPhase == .active {
                 router.consumeSharedInbox()
+                // Toggles hechos en el widget mientras la app estaba
+                // suspendida (P2 revisión #531).
+                Outbox.drainWidgetToggles()
             }
         }
     }

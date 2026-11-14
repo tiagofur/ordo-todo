@@ -125,6 +125,13 @@ private struct SettingsForm: View {
                         vm.applyNotificationSettings()
                     }
                 ))
+                Toggle("Recordar tareas con hora", isOn: Binding(
+                    get: { vm.settings.taskRemindersEnabled },
+                    set: {
+                        vm.settings.taskRemindersEnabled = $0
+                        vm.applyNotificationSettings()
+                    }
+                ))
                 Toggle("Resumen diario", isOn: Binding(
                     get: { vm.settings.planningEnabled },
                     set: {

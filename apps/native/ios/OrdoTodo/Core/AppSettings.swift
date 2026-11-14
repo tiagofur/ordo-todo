@@ -12,6 +12,7 @@ final class AppSettings {
         static let availableMinutes = "ordo.availableMinutes"
         static let reminderLead = "ordo.reminderLeadMinutes"
         static let habitReminders = "ordo.habitReminders"
+        static let taskReminders = "ordo.taskReminders"
         static let planning = "ordo.planning"
         static let planningHour = "ordo.planningHour"
         static let planningMinute = "ordo.planningMinute"
@@ -27,6 +28,9 @@ final class AppSettings {
         }
         if defaults.object(forKey: Key.habitReminders) == nil {
             defaults.set(true, forKey: Key.habitReminders)
+        }
+        if defaults.object(forKey: Key.taskReminders) == nil {
+            defaults.set(true, forKey: Key.taskReminders)
         }
         if defaults.object(forKey: Key.planning) == nil {
             defaults.set(true, forKey: Key.planning)
@@ -58,6 +62,13 @@ final class AppSettings {
     var habitRemindersEnabled: Bool {
         get { defaults.bool(forKey: Key.habitReminders) }
         set { defaults.set(newValue, forKey: Key.habitReminders) }
+    }
+
+    /// Avisos por tarea con hora de bloque (ODD 054 T1, P3 revisión #531:
+    /// antes se programaban sin toggle).
+    var taskRemindersEnabled: Bool {
+        get { defaults.bool(forKey: Key.taskReminders) }
+        set { defaults.set(newValue, forKey: Key.taskReminders) }
     }
 
     var planningEnabled: Bool {

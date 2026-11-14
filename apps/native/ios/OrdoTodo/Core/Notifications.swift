@@ -52,7 +52,9 @@ enum NotificationScheduler {
                     if settings.planningEnabled {
                         schedulePlanning(day: day, settings: settings)
                     }
-                    scheduleTaskReminders(tasks, settings: settings)
+                    if settings.taskRemindersEnabled {
+                        scheduleTaskReminders(tasks, settings: settings)
+                    }
                 } catch { /* sin permiso: la app sigue igual */ }
             }
         }
@@ -76,7 +78,7 @@ enum NotificationScheduler {
                       scheduledTime: time, now: now,
                       leadMinutes: settings.reminderLeadMinutes)
             else { continue }
-            var comps = Calendar.current.dateComponents(
+            let comps = Calendar.current.dateComponents(
                 [.year, .month, .day, .hour, .minute], from: fire)
             let content = UNMutableNotificationContent()
             content.title = task.title
