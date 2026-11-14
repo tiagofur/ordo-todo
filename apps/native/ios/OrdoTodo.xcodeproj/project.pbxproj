@@ -24,6 +24,7 @@
 				1A2B3C4D5E6F708190A1B210,
 				1A2B3C4D5E6F708190A1BE200,
 				2B3C4D5E6F708190A1B00350,
+2B3C4D5E6F708190A1B00400,
 			);
 		};
 		1A2B3C4D5E6F708190A1B202 = {
@@ -33,6 +34,7 @@
 				1A2B3C4D5E6F708190A1BE215,
 				1A2B3C4D5E6F708190A1B203,
 				2B3C4D5E6F708190A1B00340,
+				2B3C4D5E6F708190A1B00420,
 			);
 			sourceTree = "<group>";
 		};
@@ -42,6 +44,7 @@
 				1A2B3C4D5E6F708190A1B220,
 				1A2B3C4D5E6F708190A1BE206,
 				2B3C4D5E6F708190A1B00345,
+				2B3C4D5E6F708190A1B00405,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -846,6 +849,7 @@
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CODE_SIGN_ENTITLEMENTS = OrdoTodo/OrdoTodo.entitlements;
 				CODE_SIGN_STYLE = Automatic;
+				ENABLE_TESTABILITY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OrdoTodo/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -1099,6 +1103,183 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		2B3C4D5E6F708190A1B00400 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2B3C4D5E6F708190A1B00440;
+			buildPhases = (
+				2B3C4D5E6F708190A1B00401,
+				2B3C4D5E6F708190A1B00402,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2B3C4D5E6F708190A1B00411,
+			);
+			name = OrdoTodoTests;
+			packageProductDependencies = (
+			);
+			productName = OrdoTodoTests;
+			productReference = 2B3C4D5E6F708190A1B00405;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		2B3C4D5E6F708190A1B00401 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2B3C4D5E6F708190A1B0431 /* DaySectioningTests.swift in Sources */,
+				2B3C4D5E6F708190A1B0432 /* CaptureParsingTests.swift in Sources */,
+				2B3C4D5E6F708190A1B0433 /* ContractDecodingTests.swift in Sources */,
+				2B3C4D5E6F708190A1B0434 /* HabitsStationsTests.swift in Sources */,
+				2B3C4D5E6F708190A1B0435 /* DeepLinkTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2B3C4D5E6F708190A1B00402 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2B3C4D5E6F708190A1B00405 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = OrdoTodoTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		2B3C4D5E6F708190A1B00410 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1A2B3C4D5E6F708190A1B201;
+			proxyType = 1;
+			remoteGlobalIDString = 1A2B3C4D5E6F708190A1B210;
+			remoteInfo = OrdoTodo;
+		};
+		2B3C4D5E6F708190A1B00411 = {
+			isa = PBXTargetDependency;
+			target = 1A2B3C4D5E6F708190A1B210;
+			targetProxy = 2B3C4D5E6F708190A1B00410;
+		};
+		2B3C4D5E6F708190A1B00420 = {
+			isa = PBXGroup;
+			children = (
+				2B3C4D5E6F708190A1B0421 /* DaySectioningTests.swift */,
+				2B3C4D5E6F708190A1B0422 /* CaptureParsingTests.swift */,
+				2B3C4D5E6F708190A1B0423 /* ContractDecodingTests.swift */,
+				2B3C4D5E6F708190A1B0424 /* HabitsStationsTests.swift */,
+				2B3C4D5E6F708190A1B0425 /* DeepLinkTests.swift */,
+			);
+			path = OrdoTodoTests;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B0421 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DaySectioningTests.swift;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B0422 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = CaptureParsingTests.swift;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B0423 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = ContractDecodingTests.swift;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B0424 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = HabitsStationsTests.swift;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B0425 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = DeepLinkTests.swift;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B0431 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B0421 /* DaySectioningTests.swift */;
+		};
+		2B3C4D5E6F708190A1B0432 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B0422 /* CaptureParsingTests.swift */;
+		};
+		2B3C4D5E6F708190A1B0433 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B0423 /* ContractDecodingTests.swift */;
+		};
+		2B3C4D5E6F708190A1B0434 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B0424 /* HabitsStationsTests.swift */;
+		};
+		2B3C4D5E6F708190A1B0435 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B0425 /* DeepLinkTests.swift */;
+		};
+		2B3C4D5E6F708190A1B00440 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2B3C4D5E6F708190A1B00441,
+				2B3C4D5E6F708190A1B00442,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+			owner = 2B3C4D5E6F708190A1B00400;
+		};
+		2B3C4D5E6F708190A1B00441 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.creapolis.ordotodo.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OrdoTodo.app/OrdoTodo";
+			};
+			name = Debug;
+		};
+		2B3C4D5E6F708190A1B00442 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.creapolis.ordotodo.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OrdoTodo.app/OrdoTodo";
 			};
 			name = Release;
 		};

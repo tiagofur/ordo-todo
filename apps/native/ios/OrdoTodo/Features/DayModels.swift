@@ -9,6 +9,23 @@ import Foundation
 struct TodaySubTask: Codable, Equatable, Hashable {
     var id: String
     var status: String = "TODO"
+
+    enum CodingKeys: String, CodingKey {
+        case id, status
+    }
+
+    init(id: String, status: String = "TODO") {
+        self.id = id
+        self.status = status
+    }
+
+    /// Sin `status` en el payload no puede romper la tarea entera (misma
+    /// lección que T10 para TodayTask; lo cazó la suite de ODD 053 S5).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "TODO"
+    }
 }
 
 struct TodayProject: Codable, Equatable, Hashable, Identifiable {
