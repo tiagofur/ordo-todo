@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Ritual en Hoy (ODD 052): pancarta según fase + hojas de mañana y noche.
-/// Mañana = top 3 del día en 60 s; noche = cierre (mañana / fecha / archivo).
+/// Ritual en Hoy (ODD 052 + ODD 053 S3): pancarta según fase + hojas de
+/// mañana y noche. Mañana = top 3 del día en 60 s (sugerencias tappable);
+/// noche = cierre con UNA acción primaria (mañana) + menú secundario.
 struct RitualBanner: View {
     @Bindable var ritual: RitualViewModel
     let todayTasks: [TodayTask]
@@ -15,6 +16,7 @@ struct RitualBanner: View {
                     sheet = .morning
                 } label: {
                     RitualBannerLabel(
+                        icon: "sunrise",
                         title: "Ritual de mañana",
                         subtitle: "Elige tu top 3 en 60 segundos",
                         streak: ritual.streak.label)
@@ -25,6 +27,7 @@ struct RitualBanner: View {
                     sheet = .evening
                 } label: {
                     RitualBannerLabel(
+                        icon: "moon",
                         title: "Cierre del día",
                         subtitle: "Mueve lo pendiente y descansa",
                         streak: ritual.streak.label)
@@ -51,15 +54,16 @@ private enum RitualSheet: Identifiable {
 }
 
 private struct RitualBannerLabel: View {
+    let icon: String
     let title: String
     let subtitle: String
     let streak: String
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "sunrise")
+            Image(systemName: icon)
                 .font(.title2)
-                .foregroundStyle(.purple)
+                .foregroundStyle(Color.ordoAction)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -87,13 +91,42 @@ private struct MorningSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var top3: [String] = []
 
+    /// Las sugerencias llegan como ids de tarea: se resuelven contra las
+    /// tareas de Hoy (ODD 053 S3; antes se pintaban ids crudos).
+    private var titleById: [String: String] {
+        Dictionary(uniqueKeysWithValues: todayTasks.map { ($0.id, $0.title) })
+    }
+
+    private var suggestions: [(id: String, title: String)] {
+        ritual.morning.suggestedTop3.compactMap { id in
+            guard let title = titleById[id] else { return nil }
+            return (id, title)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                if !ritual.morning.suggestedTop3.isEmpty {
+                if !suggestions.isEmpty {
                     Section("Sugeridas") {
-                        Text(ritual.morning.suggestedTop3
-                            .joined(separator: ", "))
+                        ForEach(suggestions, id: \.id) { suggestion in
+                            Button {
+                                top3 = toggleTop3(current: top3,
+                                                  taskId: suggestion.id)
+                            } label: {
+                                HStack {
+                                    Text(suggestion.title).lineLimit(1)
+                                    Spacer()
+                                    if top3.contains(suggestion.id) {
+                                        Image(systemName:
+                                            "checkmark.circle.fill")
+                                            .foregroundStyle(Color.ordoAction)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Text("Toca una sugerencia para añadirla al top 3")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -109,7 +142,7 @@ private struct MorningSheet: View {
                                 if top3.contains(task.id) {
                                     Image(systemName:
                                         "checkmark.circle.fill")
-                                        .foregroundStyle(.purple)
+                                        .foregroundStyle(Color.ordoAction)
                                 }
                             }
                         }
@@ -159,10 +192,17 @@ private struct MorningSheet: View {
     }
 }
 
+/// Cierre del día (ODD 053 S3): una acción primaria implícita por tarea
+/// (quedará para mañana); archivar u otra fecha viven en un menú secundario.
 private struct EveningSheet: View {
     @Bindable var ritual: RitualViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var moves: [String: EveningChoice] = [:]
+    @State private var dates: [String: Date] = [:]
+
+    private enum EveningChoice {
+        case tomorrow, archived, date
+    }
 
     var body: some View {
         NavigationStack {
@@ -176,29 +216,17 @@ private struct EveningSheet: View {
                 }
                 Section("Pendientes") {
                     ForEach(ritual.evening.pending) { task in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(task.title).lineLimit(2)
-                            Picker("Destino", selection: Binding(
-                                get: { moves[task.taskId, default: .tomorrow] },
-                                set: { moves[task.taskId] = $0 }
-                            )) {
-                                Text("Mañana").tag(EveningChoice.tomorrow)
-                                Text("Archivar").tag(EveningChoice.archived)
-                                Text("Otra fecha").tag(EveningChoice.date)
-                            }
-                            .pickerStyle(.segmented)
-                            if moves[task.taskId, default: .tomorrow] == .date {
-                                DatePicker("Fecha", selection: Binding(
-                                    get: {
-                                        dates[task.taskId] ?? Calendar.current
-                                            .date(byAdding: .day, value: 1,
-                                                   to: Date()) ?? Date()
-                                    },
-                                    set: { dates[task.taskId] = $0 }
-                                ), displayedComponents: .date)
-                            }
+                        pendingRow(task)
+                        if choice(task.taskId) == .date {
+                            DatePicker("Fecha", selection: Binding(
+                                get: {
+                                    dates[task.taskId] ?? Calendar.current
+                                        .date(byAdding: .day, value: 1,
+                                               to: Date()) ?? Date()
+                                },
+                                set: { dates[task.taskId] = $0 }
+                            ), displayedComponents: .date)
                         }
-                        .padding(.vertical, 4)
                     }
                 }
             }
@@ -229,17 +257,67 @@ private struct EveningSheet: View {
         }
     }
 
-    private enum EveningChoice {
-        case tomorrow, archived, date
+    private func choice(_ id: String) -> EveningChoice {
+        moves[id] ?? .tomorrow
     }
 
-    @State private var dates: [String: Date] = [:]
+    @ViewBuilder
+    private func pendingRow(_ task: RitualEveningView.EveningTask)
+        -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.title).lineLimit(2)
+                if choice(task.taskId) != .tomorrow {
+                    Text(destinationCaption(task.taskId))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Menu {
+                Button {
+                    moves[task.taskId] = .tomorrow
+                } label: {
+                    Label("Dejar en mañana",
+                          systemImage: "sunrise")
+                }
+                Button {
+                    moves[task.taskId] = .archived
+                } label: {
+                    Label("Archivar", systemImage: "archivebox")
+                }
+                Button {
+                    moves[task.taskId] = .date
+                } label: {
+                    Label("Otra fecha", systemImage: "calendar")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.title3)
+            }
+            .accessibilityLabel(L("Destino de %@", task.title))
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func destinationCaption(_ id: String) -> String {
+        switch choice(id) {
+        case .tomorrow: return L("Mañana")
+        case .archived: return NSLocalizedString("Se archivará", comment: "")
+        case .date:
+            let f = DateFormatter()
+            f.dateStyle = .medium
+            let fallback = Calendar.current.date(byAdding: .day, value: 1,
+                                                 to: Date()) ?? Date()
+            return L("Va al %@", f.string(from: dates[id] ?? fallback))
+        }
+    }
 
     private func moveFor(_ id: String) -> RitualEveningMove {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
         f.locale = Locale(identifier: "en_US_POSIX")
-        switch moves[id, default: .tomorrow] {
+        switch choice(id) {
         case .tomorrow:
             return RitualEveningMove(taskId: id, destination: "tomorrow")
         case .archived:
