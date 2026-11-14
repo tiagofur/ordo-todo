@@ -457,15 +457,21 @@ describe("Notification Entity", () => {
   });
 
   describe("getAge() business method", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
     it("should return the age in milliseconds", () => {
-      const before = Date.now();
+      // Reloj controlado: sin esto, un avance de 1ms del reloj real entre
+      // la creación y getAge() rompe la cota `after - before` (flaky en CI).
+      jest.useFakeTimers();
+      jest.setSystemTime(1_700_000_000_000);
+
       const notification = Notification.create(validProps);
-      const after = Date.now();
+      expect(notification.getAge()).toBe(0);
 
-      const age = notification.getAge();
-
-      expect(age).toBeGreaterThanOrEqual(0);
-      expect(age).toBeLessThanOrEqual(after - before);
+      jest.setSystemTime(1_700_000_000_000 + 500);
+      expect(notification.getAge()).toBe(500);
     });
 
     it("should return positive age for old notification", () => {
