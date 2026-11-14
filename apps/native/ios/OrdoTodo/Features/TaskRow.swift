@@ -9,6 +9,8 @@ struct TaskRow: View {
     let onDelete: () -> Void
     var onFocus: (() -> Void)? = nil
     var onTomorrow: (() -> Void)? = nil
+    /// Una de las 3 elegidas en el ritual de mañana (ODD 054 T3).
+    var isTop: Bool = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -28,6 +30,14 @@ struct TaskRow: View {
                     .foregroundStyle(task.isDone ? .secondary : .primary)
                     .lineLimit(2)
                 HStack(spacing: 6) {
+                    if isTop {
+                        Image(systemName: "star.fill")
+                            .font(.caption2)
+                            .foregroundStyle(Color.orange)
+                            .accessibilityLabel(
+                                NSLocalizedString("Prioridad del día",
+                                                  comment: ""))
+                    }
                     if let time = task.scheduledTime {
                         Text(time)
                             .font(.caption)

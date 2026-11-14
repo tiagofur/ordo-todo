@@ -169,7 +169,8 @@ struct TodayView: View {
     }
 
     private func row(_ task: TodayTask) -> some View {
-        NavigationLink(value: task) {
+        let top3 = ritualVM?.morning.ritual?.morningTop3 ?? []
+        return NavigationLink(value: task) {
             TaskRow(
                 task: task,
                 onToggle: { vm.toggle(task) },
@@ -177,7 +178,8 @@ struct TodayView: View {
                 onFocus: {
                     focus.start(taskId: task.id, title: task.title)
                 },
-                onTomorrow: { vm.moveToTomorrow(task) }
+                onTomorrow: { vm.moveToTomorrow(task) },
+                isTop: top3.contains(task.id)
             )
         }
         .buttonStyle(.plain)
