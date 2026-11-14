@@ -8,6 +8,13 @@ struct OrdoTodoApp: App {
     @State private var router = DeepLinkRouter()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        // Avisos de tarea con acciones Hecho/Posponer (ODD 054 T1).
+        UNUserNotificationCenter.current().delegate =
+            TaskNotificationHandler.shared
+        NotificationScheduler.registerCategories()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -19,6 +26,9 @@ struct OrdoTodoApp: App {
         .onChange(of: phase) { _, newPhase in
             if newPhase == .active {
                 router.consumeSharedInbox()
+                // Toggles hechos en el widget mientras la app estaba
+                // suspendida (P2 revisión #531).
+                Outbox.drainWidgetToggles()
             }
         }
     }

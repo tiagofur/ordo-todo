@@ -138,4 +138,17 @@ final class Outbox {
         }
         return nil
     }
+
+    /// Toggles hechos desde el Widget (ODD 054 T2, corrección de revisión):
+    /// pasan a la cola offline de la app. Llamar en cold launch, al activarse
+    /// la escena y en pull-to-refresh — si el proceso estaba suspendido, el
+    /// toggle del widget esperaba a un arranque nuevo y se veía revertido.
+    @MainActor
+    static func drainWidgetToggles() {
+        for op in WidgetOps.takeAll() {
+            Outbox.shared.enqueue(.statusFlip(taskId: op.taskId,
+                                              done: op.done,
+                                              at: op.at))
+        }
+    }
 }

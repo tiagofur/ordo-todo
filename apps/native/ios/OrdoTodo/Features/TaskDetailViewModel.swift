@@ -68,6 +68,84 @@ final class TaskDetailViewModel {
             else { errorMessage = "Sin conexión: mostrando copia" }
         }
         isLoading = false
+        await loadAvailableTags()
+    }
+
+    // MARK: - Etiquetas (ODD 054 T4, espejo de Android)
+
+    var availableTags: [TaskTag] = []
+    var tagError: String?
+
+    /// Workspace para las etiquetas: la de una etiqueta existente, la del
+    /// proyecto de la tarea o la del primer proyecto con workspace (igual
+    /// que Android; sin workspace no se crean etiquetas).
+    private var tagWorkspaceId: String? {
+        detail?.tags.first?.workspaceId
+            ?? projects.first { $0.id == projectId }?.workspaceId
+            ?? projects.first { $0.workspaceId != nil }?.workspaceId
+    }
+
+    func loadAvailableTags() async {
+        guard let workspaceId = tagWorkspaceId else {
+            availableTags = []
+            return
+        }
+        guard let data = try? await client.getData(
+            "/tags?workspaceId=\(workspaceId)")
+        else { return }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        availableTags = (try? decoder.decode([TaskTag].self,
+                                             from: data)) ?? []
+    }
+
+    func assignTag(_ tag: TaskTag) async {
+        tagError = nil
+        do {
+            _ = try await client.post("/tags/\(tag.id)/tasks/\(taskId)",
+                                      body: Data("{}".utf8))
+            await load()
+        } catch {
+            tagError = NSLocalizedString("No se pudo añadir la etiqueta",
+                                         comment: "")
+        }
+    }
+
+    func removeTag(_ tag: TaskTag) async {
+        tagError = nil
+        do {
+            try await client.delete("/tags/\(tag.id)/tasks/\(taskId)")
+            await load()
+        } catch {
+            tagError = NSLocalizedString("No se pudo quitar la etiqueta",
+                                         comment: "")
+        }
+    }
+
+    func createTag(named name: String) async {
+        let clean = name.trimmingCharacters(in: .whitespaces)
+        guard !clean.isEmpty else { return }
+        guard let workspaceId = tagWorkspaceId else {
+            tagError = NSLocalizedString(
+                "Sin workspace para crear etiquetas", comment: "")
+            return
+        }
+        tagError = nil
+        do {
+            let body = try JSONSerialization.data(withJSONObject: [
+                "name": clean, "color": "#6B7280",
+                "workspaceId": workspaceId])
+            let data = try await client.post("/tags", body: body)
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            if let created = try? decoder.decode(TaskTag.self,
+                                                 from: data) {
+                await assignTag(created)
+            }
+        } catch {
+            tagError = NSLocalizedString("No se pudo crear la etiqueta",
+                                         comment: "")
+        }
     }
 
     /// Guarda el diff; nulo cuando nada cambió.

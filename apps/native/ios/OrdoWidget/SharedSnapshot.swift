@@ -9,6 +9,29 @@ struct DaySnapshotTask: Codable, Equatable {
     var title: String
     var time: String?
     var done: Bool = false
+    /// Id de la tarea para el toggle interactivo del Widget (ODD 054 T2);
+    /// opcional porque las fotos viejas no lo traen.
+    var id: String?
+
+    enum CodingKeys: String, CodingKey {
+        case title, time, done, id
+    }
+
+    init(title: String, time: String?, done: Bool = false,
+         id: String? = nil) {
+        self.title = title
+        self.time = time
+        self.done = done
+        self.id = id
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = try c.decode(String.self, forKey: .title)
+        time = try c.decodeIfPresent(String.self, forKey: .time)
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        id = try c.decodeIfPresent(String.self, forKey: .id)
+    }
 }
 
 struct DaySnapshot: Codable, Equatable {

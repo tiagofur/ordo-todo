@@ -106,6 +106,7 @@ struct TodayView: View {
                     }
                 }
                 .refreshable {
+                    Outbox.drainWidgetToggles()
                     await vm.load()
                     await habitsVM.load()
                     await ritualVM?.load()
@@ -135,6 +136,7 @@ struct TodayView: View {
             }
         }
         .task {
+            Outbox.drainWidgetToggles()
             await vm.load()
             await habitsVM.load()
             if ritualVM == nil {
@@ -156,7 +158,8 @@ struct TodayView: View {
     }
 
     private func row(_ task: TodayTask) -> some View {
-        NavigationLink(value: task) {
+        let top3 = ritualVM?.morning.ritual?.morningTop3 ?? []
+        return NavigationLink(value: task) {
             TaskRow(
                 task: task,
                 onToggle: { vm.toggle(task) },
@@ -164,20 +167,22 @@ struct TodayView: View {
                 onFocus: {
                     focus.start(taskId: task.id, title: task.title)
                 },
-                onTomorrow: { vm.moveToTomorrow(task) }
+                onTomorrow: { vm.moveToTomorrow(task) },
+                isTop: top3.contains(task.id)
             )
         }
         .buttonStyle(.plain)
     }
 
-    /// Reprograma hábitos + planning tras cada pull (self-heal) y guarda
-    /// la foto del día para el Widget.
+    /// Reprograma hábitos + planning + avisos de tareas tras cada pull
+    /// (self-heal) y guarda la foto del día para el Widget.
     private func reschedule() {
         NotificationScheduler.reschedule(habits: habitsVM.habits,
-                                         day: vm.response)
+                                         day: vm.response,
+                                         tasks: vm.allTasks)
         let open = vm.allTasks.filter { !$0.isDone }.prefix(3).map {
             DaySnapshotTask(title: $0.title, time: $0.scheduledTime,
-                            done: $0.isDone)
+                            done: $0.isDone, id: $0.id)
         }
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"

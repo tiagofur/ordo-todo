@@ -192,26 +192,19 @@ final class HoyViewModel {
         response = snapshot
     }
 
-    /// Posponer a mañana (ODD 053 S1, swipe "Mañana"). Parchea el campo que
-    /// puso la tarea en Hoy — `dueDate` vencida → mañana, `scheduledDate` de
-    /// hoy → mañana — y SIEMPRE `startDate=mañana`, la única forma de que el
-    /// backend la saque de Hoy (`available` incluye lo planificado para otro
-    /// día; `notYetAvailable` no se muestra). `doDate` es invisible para
-    /// `GET /tasks/today` (P1 #529, verificado contra dev con curl).
+    /// Posponer a mañana (ODD 053 S1, swipe "Mañana"). El mapeo vive en
+    /// `postponeToTomorrowPatch` (DayModels), compartido con las acciones de
+    /// notificación (ODD 054 T1). Contrato verificado contra dev (#529).
     @MainActor
     func moveToTomorrow(_ task: TodayTask) {
         let todayKey = isoDay(Date())
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
                                              to: Date()) ?? Date()
         let tomorrowKey = isoDay(tomorrow)
-        var patch: [String: String] = ["startDate": tomorrowKey]
-        if let due = task.dueDate.map({ String($0.prefix(10)) }),
-           due <= todayKey {
-            patch["dueDate"] = tomorrowKey
-        }
-        if task.scheduledDate.map({ String($0.prefix(10)) }) == todayKey {
-            patch["scheduledDate"] = tomorrowKey
-        }
+        let patch = postponeToTomorrowPatch(dueDate: task.dueDate,
+                                            scheduledDate: task.scheduledDate,
+                                            todayKey: todayKey,
+                                            tomorrowKey: tomorrowKey)
         removeLocal(id: task.id)
         Task { @MainActor in
             do {

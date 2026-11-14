@@ -12,6 +12,7 @@ struct TaskDetailView: View {
     @State private var vm: TaskDetailViewModel?
     @State private var baseline: TaskDetailViewModel.Edited?
     @State private var newSubtask = ""
+    @State private var newTag = ""
     @State private var confirmDelete = false
     let taskId: String
 
@@ -23,7 +24,7 @@ struct TaskDetailView: View {
         Group {
             if let vm {
                 DetailForm(vm: vm, baseline: $baseline,
-                           newSubtask: $newSubtask,
+                           newSubtask: $newSubtask, newTag: $newTag,
                            confirmDelete: $confirmDelete,
                            focus: focus, dismiss: dismiss)
             } else {
@@ -47,6 +48,7 @@ private struct DetailForm: View {
     @Bindable var vm: TaskDetailViewModel
     @Binding var baseline: TaskDetailViewModel.Edited?
     @Binding var newSubtask: String
+    @Binding var newTag: String
     @Binding var confirmDelete: Bool
     let focus: FocusViewModel
     let dismiss: DismissAction
@@ -212,9 +214,60 @@ private struct DetailForm: View {
                                     in: .whitespaces).isEmpty)
                         }
                     }
-                    if let tags = vm.detail?.tags, !tags.isEmpty {
-                        Section("Etiquetas") {
-                            FlowChips(items: tags.map(\.name))
+                    Section("Etiquetas") {
+                        // Editables (ODD 054 T4): quitar con la x, añadir
+                        // existentes o crear (misma resolución de workspace
+                        // que Android).
+                        let tags = vm.detail?.tags ?? []
+                        if !tags.isEmpty {
+                            ForEach(tags) { tag in
+                                HStack(spacing: 8) {
+                                    Circle()
+                                        .fill(Color(hex: tag.color)
+                                              ?? Color.ordoAction)
+                                        .frame(width: 8, height: 8)
+                                        .accessibilityHidden(true)
+                                    Text(tag.name)
+                                    Spacer()
+                                    Button {
+                                        Task { await vm.removeTag(tag) }
+                                    } label: {
+                                        Image(systemName:
+                                            "xmark.circle.fill")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(
+                                        L("Quitar etiqueta %@", tag.name))
+                                }
+                            }
+                        }
+                        let assigned = Set(tags.map(\.id))
+                        let candidates = vm.availableTags
+                            .filter { !assigned.contains($0.id) }
+                        if !candidates.isEmpty {
+                            Menu {
+                                ForEach(candidates) { tag in
+                                    Button(tag.name) {
+                                        Task { await vm.assignTag(tag) }
+                                    }
+                                }
+                            } label: {
+                                Label("Añadir etiqueta",
+                                      systemImage: "plus.circle")
+                            }
+                        }
+                        HStack {
+                            TextField("Nueva etiqueta", text: $newTag)
+                                .onSubmit { addTag() }
+                            Button("Crear") { addTag() }
+                                .disabled(newTag.trimmingCharacters(
+                                    in: .whitespaces).isEmpty)
+                        }
+                        if let tagError = vm.tagError {
+                            Text(tagError)
+                                .font(.caption)
+                                .foregroundStyle(.red)
                         }
                     }
                     if !vm.comments.isEmpty {
@@ -279,6 +332,12 @@ private struct DetailForm: View {
         let title = newSubtask
         newSubtask = ""
         Task { await vm.addSubtask(title: title) }
+    }
+
+    private func addTag() {
+        let name = newTag
+        newTag = ""
+        Task { await vm.createTag(named: name) }
     }
 
     /// Hora del bloque como `Date` para `DatePicker(.hourAndMinute)`:
@@ -406,19 +465,3 @@ private struct DateRow: View {
     }
 }
 
-private struct FlowChips: View {
-    let items: [String]
-    private let columns = [GridItem(.adaptive(minimum: 80))]
-
-    var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-            ForEach(items, id: \.self) { item in
-                Text(item)
-                    .font(.caption)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(.quaternary, in: .capsule)
-            }
-        }
-    }
-}

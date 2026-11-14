@@ -68,6 +68,7 @@
 				1A2B3C4D5E6F708190A1B223,
 				1A2B3C4D5E6F708190A1B224,
 				1A2B3C4D5E6F708190A1B22D,
+				2B3C4D5E6F708190A1B00460,
 				1A2B3C4D5E6F708190A1B320,
 				1A2B3C4D5E6F708190A1B321,
 				1A2B3C4D5E6F708190A1B322,
@@ -139,6 +140,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2B3C4D5E6F708190A1B00471 /* WidgetOps.swift in Sources */,
+				2B3C4D5E6F708190A1B00461 /* NotificationActions.swift in Sources */,
 				1A2B3C4D5E6F708190A1B231,
 				1A2B3C4D5E6F708190A1B232,
 				1A2B3C4D5E6F708190A1B233,
@@ -296,6 +299,12 @@
 			path = OrdoTheme.swift;
 			sourceTree = "<group>";
 		};
+		2B3C4D5E6F708190A1B00460 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = NotificationActions.swift;
+			sourceTree = "<group>";
+		};
 		1A2B3C4D5E6F708190A1B320 = {
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
@@ -427,6 +436,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2B3C4D5E6F708190A1B00472 /* WidgetOps.swift in Sources */,
+				2B3C4D5E6F708190A1B00474 /* WidgetIntents.swift in Sources */,
 				2B3C4D5E6F708190A1B00450 /* OrdoTheme.swift in Sources */,
 				1A2B3C4D5E6F708190A1BE210,
 				1A2B3C4D5E6F708190A1BE211,
@@ -482,6 +493,8 @@
 			isa = PBXGroup;
 			children = (
 				1A2B3C4D5E6F708190A1BE220,
+				2B3C4D5E6F708190A1B00470,
+				2B3C4D5E6F708190A1B00473,
 				1A2B3C4D5E6F708190A1BE221,
 				1A2B3C4D5E6F708190A1BE222,
 				1A2B3C4D5E6F708190A1BE223,
@@ -495,6 +508,18 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = OrdoWidget.swift;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B00470 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = WidgetOps.swift;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B00473 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = WidgetIntents.swift;
 			sourceTree = "<group>";
 		};
 		1A2B3C4D5E6F708190A1BE221 = {
@@ -1130,6 +1155,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2B3C4D5E6F708190A1B00463 /* TaskReminderLogicTests.swift in Sources */,
 				2B3C4D5E6F708190A1B0431 /* DaySectioningTests.swift in Sources */,
 				2B3C4D5E6F708190A1B0432 /* CaptureParsingTests.swift in Sources */,
 				2B3C4D5E6F708190A1B0433 /* ContractDecodingTests.swift in Sources */,
@@ -1172,8 +1198,15 @@
 				2B3C4D5E6F708190A1B0423 /* ContractDecodingTests.swift */,
 				2B3C4D5E6F708190A1B0424 /* HabitsStationsTests.swift */,
 				2B3C4D5E6F708190A1B0425 /* DeepLinkTests.swift */,
+				2B3C4D5E6F708190A1B00462 /* TaskReminderLogicTests.swift */,
 			);
 			path = OrdoTodoTests;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B00462 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = TaskReminderLogicTests.swift;
 			sourceTree = "<group>";
 		};
 		2B3C4D5E6F708190A1B0421 = {
@@ -1206,9 +1239,29 @@
 			path = DeepLinkTests.swift;
 			sourceTree = "<group>";
 		};
+		2B3C4D5E6F708190A1B00461 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B00460 /* NotificationActions.swift */;
+		};
+		2B3C4D5E6F708190A1B00471 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B00470 /* WidgetOps.swift */;
+		};
+		2B3C4D5E6F708190A1B00472 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B00470 /* WidgetOps.swift */;
+		};
+		2B3C4D5E6F708190A1B00474 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B00473 /* WidgetIntents.swift */;
+		};
 		2B3C4D5E6F708190A1B00450 = {
 			isa = PBXBuildFile;
 			fileRef = 1A2B3C4D5E6F708190A1B22D /* OrdoTheme.swift */;
+		};
+		2B3C4D5E6F708190A1B00463 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B00462 /* TaskReminderLogicTests.swift */;
 		};
 		2B3C4D5E6F708190A1B0431 = {
 			isa = PBXBuildFile;

@@ -58,7 +58,7 @@ private struct TodayWidgetView: View {
                     Text("\(entry.snapshot.done)/\(entry.snapshot.total)")
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
-                .tint(.purple)
+                .tint(Color.ordoAction)
                 VStack(alignment: .leading) {
                     Text("Hoy")
                         .font(.headline)
@@ -73,14 +73,31 @@ private struct TodayWidgetView: View {
             ForEach(Array(entry.snapshot.tasks.prefix(3).enumerated()),
                     id: \.offset) { _, task in
                 HStack(spacing: 6) {
-                    Image(systemName: task.done
-                          ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(task.done
-                            ? Color.secondary : Color.purple)
-                        .font(.caption)
+                    // Toggle interactivo (ODD 054 T2): offline-first, la
+                    // app sincroniza al abrirse. Fotos sin id: solo icono.
+                    if let id = task.id {
+                        Button(intent: ToggleTaskIntent(taskID: id)) {
+                            Image(systemName: task.done
+                                  ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(task.done
+                                    ? Color.secondary : Color.ordoAction)
+                                .font(.caption)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(task.done
+                            ? NSLocalizedString("Reabrir", comment: "")
+                            : NSLocalizedString("Completar", comment: ""))
+                    } else {
+                        Image(systemName: task.done
+                              ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(task.done
+                                ? Color.secondary : Color.ordoAction)
+                            .font(.caption)
+                    }
                     Text(task.title)
                         .font(.caption)
                         .lineLimit(1)
+                        .strikethrough(task.done)
                     Spacer()
                     if let time = task.time {
                         Text(time)
@@ -92,5 +109,6 @@ private struct TodayWidgetView: View {
             }
             Spacer(minLength: 0)
         }
+        .widgetURL(URL(string: "ordo://hoy"))
     }
 }

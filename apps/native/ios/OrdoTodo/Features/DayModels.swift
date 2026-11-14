@@ -212,3 +212,41 @@ func doneFraction(_ tasks: [TodayTask]) -> Double {
     guard total > 0 else { return 0 }
     return Double(tasks.filter(\.isDone).count) / Double(total)
 }
+
+// MARK: - Avisos y posponer (ODD 054 T1, contrato verificado en #529)
+
+/// Patch para "Posponer a mañana": `startDate` SIEMPRE (única salida
+/// garantizada de Hoy: `available` incluye lo planificado para otro día) +
+/// `dueDate`/`scheduledDate` a mañana según la procedencia de la tarea.
+/// Puro y compartido por HoyViewModel y las acciones de notificación.
+func postponeToTomorrowPatch(dueDate: String?, scheduledDate: String?,
+                             todayKey: String,
+                             tomorrowKey: String) -> [String: String] {
+    var patch = ["startDate": tomorrowKey]
+    if let due = dueDate.map({ String($0.prefix(10)) }), due <= todayKey {
+        patch["dueDate"] = tomorrowKey
+    }
+    if scheduledDate.map({ String($0.prefix(10)) }) == todayKey {
+        patch["scheduledDate"] = tomorrowKey
+    }
+    return patch
+}
+
+/// Hora de aviso de una tarea con bloque horario: hoy a `HH:mm` menos la
+/// antelación (aritmética real de minutos, cruza la hora — el clamp de los
+/// hábitos aplastaba 15:00-10 a 15:00). Si la antelación cae en el pasado
+/// pero el bloque aún no llega, avisa a la hora exacta; si ya pasó, `nil`.
+func taskReminderFireDate(scheduledTime: String, now: Date,
+                          leadMinutes: Int,
+                          calendar: Calendar = .current) -> Date? {
+    let parts = scheduledTime.split(separator: ":").compactMap { Int($0) }
+    guard parts.count == 2,
+          (0...23).contains(parts[0]), (0...59).contains(parts[1])
+    else { return nil }
+    let base = calendar.date(bySettingHour: parts[0], minute: parts[1],
+                             second: 0, of: now) ?? now
+    guard base > now else { return nil } // el bloque ya pasó hoy
+    let withLead = calendar.date(byAdding: .minute, value: -leadMinutes,
+                                 to: base) ?? base
+    return withLead > now ? withLead : base
+}
