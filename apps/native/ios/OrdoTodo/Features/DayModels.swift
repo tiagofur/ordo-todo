@@ -177,12 +177,21 @@ func calculateDayCapacity(
 }
 
 func formatMinutes(_ minutes: Int) -> String {
-    if minutes <= 0 { return "0m" }
+    if minutes <= 0 { return L("%dm", 0) }
     let hours = minutes / 60
     let rem = minutes % 60
     switch (hours, rem) {
-    case (let h, let r) where h > 0 && r > 0: return "\(h)h \(r)m"
-    case (let h, _) where h > 0: return "\(h)h"
-    default: return "\(rem)m"
+    case (let h, let r) where h > 0 && r > 0:
+        return L("%dh %dm", h, r)
+    case (let h, _) where h > 0: return L("%dh", h)
+    default: return L("%dm", rem)
     }
+}
+
+/// Fracción de tareas del día completadas (0…1). El anillo de Hoy mide
+/// avance, no carga: la carga vive en el texto de minutos (ODD 053 S1).
+func doneFraction(_ tasks: [TodayTask]) -> Double {
+    let total = tasks.count
+    guard total > 0 else { return 0 }
+    return Double(tasks.filter(\.isDone).count) / Double(total)
 }

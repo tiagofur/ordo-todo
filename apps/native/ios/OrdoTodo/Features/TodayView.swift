@@ -1,9 +1,9 @@
 import SwiftUI
 import WidgetKit
 
-/// Vista Hoy (ODD 052 T2): large title que colapsa a inline con el scroll,
-/// secciones Vencidas/Mañana/Tarde/Noche/Cuando sea/Hechas, anillo de
-/// progreso y pull-to-refresh. Traducción HIG de `HoyScreen.kt`.
+/// Vista Hoy (ODD 052 T2 + ODD 053 S1): large title que colapsa a inline con
+/// el scroll, secciones Vencidas/Mañana/Tarde/Noche/Cuando sea/Hechas, anillo
+/// de avance y pull-to-refresh. Traducción HIG de `HoyScreen.kt`.
 struct TodayView: View {
     @Environment(HoyViewModel.self) private var vm
     @Environment(FocusViewModel.self) private var focus
@@ -11,6 +11,8 @@ struct TodayView: View {
     @State private var habitsVM: HabitsViewModel?
     @State private var ritualVM: RitualViewModel?
     @State private var showCapture = false
+    /// Vencidas plegadas por defecto cuando pasan de 5 (ODD 053 S1).
+    @State private var overdueExpanded = false
 
     var body: some View {
         Group {
@@ -31,33 +33,47 @@ struct TodayView: View {
             } else {
                 List {
                     DayProgressHeader()
-                    if vm.isStale {
-                        Label("Sin conexión: copia guardada",
+                    if let message = vm.errorMessage {
+                        // Visible también con datos cargados: el aviso de
+                        // "hay cambios pendientes" ya no se pierde.
+                        Label(LocalizedStringKey(message),
                               systemImage: "wifi.slash")
                             .font(.caption)
                             .foregroundStyle(.orange)
-                            .accessibilityLabel(
-                                "Sin conexión, mostrando copia guardada")
                     }
                     if let ritualVM, ritualVM.phase != .none {
                         RitualBanner(ritual: ritualVM,
                                      todayTasks: vm.allTasks)
                     }
                     ForEach(vm.sections, id: \.kind) { section in
-                        Section(section.kind.titleKey) {
-                            ForEach(section.tasks) { task in
-                                NavigationLink(value: task) {
-                                    TaskRow(
-                                        task: task,
-                                        onToggle: { vm.toggle(task) },
-                                        onDelete: { vm.remove(task) },
-                                        onFocus: {
-                                            focus.start(taskId: task.id,
-                                                        title: task.title)
-                                        }
-                                    )
+                        Section {
+                            ForEach(visibleTasks(section)) { task in
+                                row(task)
+                            }
+                            if isCollapsible(section) {
+                                Button(overdueExpanded
+                                       ? L("Mostrar menos")
+                                       : L("Ver todas (%d)",
+                                           section.tasks.count)) {
+                                    withAnimation { overdueExpanded.toggle() }
                                 }
-                                .buttonStyle(.plain)
+                                .font(.subheadline)
+                            }
+                        } header: {
+                            if section.kind == .overdue {
+                                HStack {
+                                    Text(section.kind.titleKey)
+                                    Spacer()
+                                    Button(L("Pasar a hoy")) {
+                                        vm.bringOverdueToToday()
+                                    }
+                                    .font(.caption)
+                                    .textCase(nil)
+                                    .accessibilityHint(
+                                        "Planifica todas las vencidas para hoy")
+                                }
+                            } else {
+                                Text(section.kind.titleKey)
                             }
                         }
                     }
@@ -88,6 +104,15 @@ struct TodayView: View {
                     await ritualVM?.load()
                     reschedule()
                 }
+                .overlay(alignment: .bottom) {
+                    if vm.undoTaskId != nil {
+                        UndoBar { withAnimation { vm.undoRemove() } }
+                            .padding(.bottom, 12)
+                            .transition(.move(edge: .bottom)
+                                .combined(with: .opacity))
+                    }
+                }
+                .animation(.default, value: vm.undoTaskId)
             }
         }
         .navigationTitle("Hoy")
@@ -123,6 +148,30 @@ struct TodayView: View {
         }
     }
 
+    private func isCollapsible(_ section: DaySection) -> Bool {
+        section.kind == .overdue && section.tasks.count > 5
+    }
+
+    private func visibleTasks(_ section: DaySection) -> [TodayTask] {
+        isCollapsible(section) && !overdueExpanded
+            ? Array(section.tasks.prefix(3)) : section.tasks
+    }
+
+    private func row(_ task: TodayTask) -> some View {
+        NavigationLink(value: task) {
+            TaskRow(
+                task: task,
+                onToggle: { vm.toggle(task) },
+                onDelete: { vm.remove(task) },
+                onFocus: {
+                    focus.start(taskId: task.id, title: task.title)
+                },
+                onTomorrow: { vm.moveToTomorrow(task) }
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     /// Reprograma hábitos + planning tras cada pull (self-heal) y guarda
     /// la foto del día para el Widget.
     private func reschedule() {
@@ -144,25 +193,52 @@ struct TodayView: View {
     }
 }
 
-/// Cabecera: anillo de avance + minutos estimados (firma del cockpit sereno).
+/// Cabecera: fecha del día (contrato del boceto `lista-del-dia.html`) +
+/// anillo de AVANCE (hechas/total) + texto con la carga de foco.
 private struct DayProgressHeader: View {
     @Environment(HoyViewModel.self) private var vm
 
     var body: some View {
-        HStack(spacing: 12) {
-            Gauge(value: vm.capacity.clampedProgress) {
-                Text("Avance del día")
-            } currentValueLabel: {
-                Text(L("%d/%d", vm.doneCount, vm.allTasks.count))
-            }
-            .gaugeStyle(.accessoryCircularCapacity)
-            .tint(vm.capacity.isOverloaded ? .orange : .purple)
-            .accessibilityLabel("Avance del día")
-            Text(vm.progressText)
-                .font(.subheadline)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(Date.now,
+                 format: .dateTime.weekday(.wide).day().month(.abbreviated))
+                .font(.caption)
                 .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            HStack(spacing: 12) {
+                Gauge(value: vm.doneProgress) {
+                    Text("Avance del día")
+                } currentValueLabel: {
+                    Text(L("%d/%d", vm.doneCount, vm.allTasks.count))
+                }
+                .gaugeStyle(.accessoryCircularCapacity)
+                .tint(Color.ordoAction)
+                .accessibilityLabel("Avance del día")
+                Text(vm.progressText)
+                    .font(.subheadline)
+                    .foregroundStyle(vm.capacity.isOverloaded
+                                     ? Color.orange : Color.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Barra flotante de deshacer tras eliminar (HIG: deshacer antes que
+/// confirmar). Vive 5 s, lo que tarda en salir el DELETE al servidor.
+private struct UndoBar: View {
+    let onUndo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("Tarea eliminada")
+                .font(.subheadline)
+            Button("Deshacer", action: onUndo)
+                .font(.subheadline.weight(.semibold))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .capsule)
     }
 }
 

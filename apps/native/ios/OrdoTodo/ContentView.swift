@@ -54,7 +54,7 @@ struct ContentView: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "timer")
-                                .foregroundStyle(.purple)
+                                .foregroundStyle(Color.ordoAction)
                                 .accessibilityHidden(true)
                             Text(focus.taskTitle ?? focus.phaseLabel)
                                 .font(.caption)
@@ -71,8 +71,8 @@ struct ContentView: View {
                           focus.remainingText))
                 } else if vm.allTasks.count > 0 {
                     HStack(spacing: 8) {
-                        ProgressView(value: vm.capacity.clampedProgress)
-                            .tint(.purple)
+                        ProgressView(value: vm.doneProgress)
+                            .tint(Color.ordoAction)
                         Text(vm.progressText)
                             .font(.caption)
                             .foregroundStyle(.secondary)

@@ -18,6 +18,9 @@ final class HoyViewModel {
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var isStale = false
+    /// Ventana de deshacer del último eliminado (ODD 053 S1).
+    private(set) var undoTaskId: String?
+    private(set) var undoSnapshot: TodayResponse?
 
     init(session: SessionStore, baseURL: URL = OrdoConfig.baseURL,
          settings: AppSettings = .shared) {
@@ -42,6 +45,14 @@ final class HoyViewModel {
         calculateDayCapacity(allTasks,
                              availableMinutes: settings.availableMinutes)
     }
+    /// Fracción completada: lo que dibuja el anillo (ODD 053 S1).
+    var doneProgress: Double { doneFraction(allTasks) }
+
+    /// Vencidas sin hacer: la sección que se pliega y admite "Pasar a hoy".
+    var openOverdue: [TodayTask] {
+        guard let response else { return [] }
+        return response.overdue.filter { !$0.isDone }
+    }
 
     var progressText: String {
         let total = allTasks.count
@@ -64,6 +75,7 @@ final class HoyViewModel {
             response = fresh
             isStale = false
             DayCache.shared.save(today: fresh)
+            mergePendingOps()
         } catch {
             if response == nil {
                 let cached = DayCache.shared.load()
@@ -74,6 +86,30 @@ final class HoyViewModel {
                 } else {
                     errorMessage = "No se pudo cargar el día"
                 }
+            } else {
+                errorMessage = "Sin conexión"
+            }
+        }
+    }
+
+    /// Refleja la cola offline sobre el día: lo capturado sin red aparece con
+    /// el chip "Pendiente" y los flips pendientes se aplican localmente.
+    @MainActor
+    private func mergePendingOps() {
+        for op in Outbox.shared.pending {
+            switch op {
+            case .createTask(let localId, let title, let date, let time,
+                             let priority, _, _):
+                let task = TodayTask(
+                    id: localId, title: title, priority: priority ?? "MEDIUM",
+                    doDate: date, scheduledTime: time, pendingSync: true)
+                appendLocal(task)
+            case .statusFlip(let id, let done, _):
+                if allTasks.contains(where: { $0.id == id }) {
+                    applyLocal(id: id, done: done)
+                }
+            case .habitCheck:
+                break
             }
         }
     }
@@ -103,11 +139,18 @@ final class HoyViewModel {
         Task { @MainActor in await self.drain() }
     }
 
-    /// Elimina con reversión si la red falla (deshacer con re-tap llega en T3).
+    /// Elimina con deshacer (ODD 053 S1): la ida al servidor espera 5 s para
+    /// dar ventana a "Deshacer"; si la red falla, se recarga y se avisa.
     @MainActor
     func remove(_ task: TodayTask) {
+        undoSnapshot = response
+        undoTaskId = task.id
         removeLocal(id: task.id)
         Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            guard self.undoTaskId == task.id else { return } // deshecho
+            self.undoTaskId = nil
+            self.undoSnapshot = nil
             do {
                 try await self.client.delete("/tasks/\(task.id)")
             } catch {
@@ -115,6 +158,57 @@ final class HoyViewModel {
                 self.errorMessage = "Sin conexión: no se eliminó"
             }
         }
+    }
+
+    /// Restaura la tarea eliminada dentro de la ventana de deshacer.
+    @MainActor
+    func undoRemove() {
+        guard let snapshot = undoSnapshot, let id = undoTaskId else { return }
+        undoTaskId = nil
+        undoSnapshot = nil
+        response = snapshot
+        _ = id
+    }
+
+    /// Posponer a mañana: sale de Hoy (ODD 053 S1, swipe "Mañana").
+    @MainActor
+    func moveToTomorrow(_ task: TodayTask) {
+        removeLocal(id: task.id)
+        Task { @MainActor in
+            do {
+                let body = try JSONSerialization.data(
+                    withJSONObject: ["doDate": isoDay(Date().addingTimeInterval(
+                        86_400))])
+                try await self.client.patch("/tasks/\(task.id)", body: body)
+            } catch {
+                await self.load()
+                self.errorMessage = "Sin conexión: no se pospuso"
+            }
+        }
+    }
+
+    /// "Pasar a hoy": trae todas las vencidas abiertas al día (ODD 053 S1).
+    @MainActor
+    func bringOverdueToToday() {
+        let overdue = openOverdue
+        guard !overdue.isEmpty else { return }
+        let body = try? JSONSerialization.data(
+            withJSONObject: ["doDate": isoDay(Date())])
+        guard let body else { return }
+        Task { @MainActor in
+            for task in overdue {
+                _ = try? await self.client.patch("/tasks/\(task.id)",
+                                                 body: body)
+            }
+            await self.load()
+        }
+    }
+
+    private func isoDay(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f.string(from: date)
     }
 
     // MARK: - Local
@@ -152,5 +246,14 @@ final class HoyViewModel {
             scheduledToday: drop(response.scheduledToday),
             available: drop(response.available),
             notYetAvailable: response.notYetAvailable)
+    }
+
+    /// Añade una tarea local (captura pendiente de sincronizar) a "Cuando sea".
+    @MainActor
+    private func appendLocal(_ task: TodayTask) {
+        guard var response,
+              !allTasks.contains(where: { $0.id == task.id }) else { return }
+        response.available.append(task)
+        self.response = response
     }
 }
