@@ -26,6 +26,8 @@ struct SettingsView: View {
 
 private struct SettingsForm: View {
     @Bindable var vm: SettingsViewModel
+    @Environment(FocusViewModel.self) private var focus
+    @Environment(DeepLinkRouter.self) private var router
     @State private var showDelete = false
 
     var body: some View {
@@ -51,6 +53,9 @@ private struct SettingsForm: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                // Enlace honesto (brief): lo que no vive en el móvil,
+                // en la web se gestiona.
+                Link("Abrir en la web", destination: OrdoConfig.webURL)
             }
 
             Section("Pomodoro") {
@@ -63,7 +68,12 @@ private struct SettingsForm: View {
                     PomoField(label: "Rondas", text: $vm.pomoCount)
                 }
                 Button("Guardar Pomodoro") {
-                    Task { await vm.savePomodoro() }
+                    Task {
+                        await vm.savePomodoro()
+                        // El ciclo de foco en memoria ya usa la nueva
+                        // duración (ODD 053 S2).
+                        await focus.refreshConfig()
+                    }
                 }
                 .disabled(!vm.pomoValid || vm.pomoSaving)
                 if vm.pomoSaved {
@@ -75,6 +85,9 @@ private struct SettingsForm: View {
                     Text("No se pudo guardar")
                         .font(.caption)
                         .foregroundStyle(.red)
+                }
+                Button("Empezar foco libre") {
+                    router.showFocus = true
                 }
             }
 
@@ -146,7 +159,7 @@ private struct SettingsForm: View {
             }
 
             Section("Acerca de") {
-                LabeledContent("Versión", value: "0.1.0")
+                LabeledContent("Versión", value: appVersion)
             }
 
             Section {
@@ -176,6 +189,21 @@ private struct SettingsForm: View {
         }
         .refreshable { await vm.load() }
         .task { await vm.load() }
+    }
+}
+
+/// Versión de compilación del bundle (antes "0.1.0" fijo, ODD 053 S4).
+private extension SettingsForm {
+    var appVersion: String {
+        let version = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let build = Bundle.main.object(
+            forInfoDictionaryKey: "CFBundleVersion") as? String
+        switch (version, build) {
+        case let (v?, b?): return "\(v) (\(b))"
+        case let (v?, nil): return v
+        default: return "–"
+        }
     }
 }
 

@@ -85,16 +85,6 @@ final class TasksViewModel {
     @MainActor
     func clearProject() { projectFilter = nil }
 
-    /// La búsqueda global entrega un id de proyecto: filtra la pestaña.
-    @MainActor
-    func filterByProject(id: String) {
-        projectFilter = projects.first { $0.id == id }
-            ?? TodayProject(id: id, name: id)
-        bucket = .projects
-        query = ""
-        serverResults = []
-        Task { await load() }
-    }
 
     /// Un hit de servidor: proyecto → filtro; tarea → localiza por título
     /// (el detalle navegable llega en T5).

@@ -16,10 +16,15 @@ struct CaptureSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var onSaved: () -> Void
+    /// Abierta desde Hoy: sin fecha explícita la tarea se planifica para
+    /// hoy (regla del brief ODD 050; ODD 053 S2).
+    var planForToday: Bool = false
 
     /// `initialText` pre-rellena desde Share extension / intents (T8).
-    init(initialText: String = "", onSaved: @escaping () -> Void) {
+    init(initialText: String = "", planForToday: Bool = false,
+         onSaved: @escaping () -> Void) {
         _text = State(initialValue: initialText)
+        self.planForToday = planForToday
         self.onSaved = onSaved
     }
 
@@ -126,7 +131,9 @@ struct CaptureSheet: View {
         if let t = p.scheduledTime { parts.append(t) }
         if let pr = p.priority { parts.append(pr) }
         if let h = p.projectHint { parts.append("#\(h)") }
-        return parts.isEmpty ? "solo título" : parts.joined(separator: " · ")
+        if parts.isEmpty, planForToday { parts.append(L("para hoy")) }
+        return parts.isEmpty ? L("solo título")
+                             : parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -194,9 +201,11 @@ struct CaptureSheet: View {
         saving = true
         saveError = nil
         defer { saving = false }
-        if await saver.save(text: text) {
+        if await saver.save(text: text, planForToday: planForToday) {
             added += 1
             text = ""
+            // El proyecto forzado vive por captura, no por tanda (ODD 053 S2).
+            saver.forcedProjectId = nil
             focused = true
             onSaved()
         } else {
@@ -284,15 +293,19 @@ final class CaptureSaver {
 
     /// Guarda lo parseado; `forcedProjectId` manda sobre el `#tag`.
     /// Omite nulos para que `@IsOptional()` aplique sus defectos.
+    /// `planForToday`: sin fecha explícita, la tarea se planifica para hoy.
     /// Sin red, la captura entra en cola y sube al abrir (D3).
     @MainActor
-    func save(text: String) async -> Bool {
+    func save(text: String, planForToday: Bool = false) async -> Bool {
         let parsed = parseCapture(text)
         guard !parsed.title.isEmpty else { return false }
         let projectId = forcedProjectId
             ?? resolveProjectId(hint: parsed.projectHint, projects: projects)
+        // Regla del brief 050: capturar desde Hoy sin fecha = planificar hoy.
+        let date = parsed.scheduledDate
+            ?? (planForToday ? CaptureSaver.todayISO() : nil)
         var dict: [String: Any] = ["title": parsed.title]
-        if let d = parsed.scheduledDate { dict["scheduledDate"] = d }
+        if let d = date { dict["scheduledDate"] = d }
         if let t = parsed.scheduledTime { dict["scheduledTime"] = t }
         if let p = parsed.priority { dict["priority"] = p }
         if let pid = projectId { dict["projectId"] = pid }
@@ -305,7 +318,7 @@ final class CaptureSaver {
             if case .network = error {
                 Outbox.shared.enqueue(.createTask(
                     localId: UUID().uuidString, title: parsed.title,
-                    date: parsed.scheduledDate, time: parsed.scheduledTime,
+                    date: date, time: parsed.scheduledTime,
                     priority: parsed.priority, projectId: projectId,
                     at: Date().timeIntervalSince1970))
                 await drainQuietly()
@@ -318,6 +331,13 @@ final class CaptureSaver {
             lastError = "No se pudo guardar"
             return false
         }
+    }
+
+    private static func todayISO() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f.string(from: Date())
     }
 
     @MainActor

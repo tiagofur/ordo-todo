@@ -83,13 +83,20 @@ private struct DetailForm: View {
                     Section("Planificación") {
                         DateRow(label: "Planificada", value: $vm.scheduledDate)
                         HStack {
-                            Text("Hora del bloque")
-                            Spacer()
-                            TextField("HH:mm", text: $vm.scheduledTime)
-                                .multilineTextAlignment(.trailing)
-                                .monospacedDigit()
-                                .keyboardType(.numbersAndPunctuation)
-                                .frame(width: 80)
+                            DatePicker(
+                                "Hora del bloque",
+                                selection: hourBinding,
+                                displayedComponents: .hourAndMinute)
+                            if !vm.scheduledTime.isEmpty {
+                                Button {
+                                    vm.scheduledTime = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Quitar hora")
+                            }
                         }
                         DateRow(label: "Fecha límite", value: $vm.dueDate)
                     }
@@ -106,38 +113,42 @@ private struct DetailForm: View {
                                 Text(project.name).tag(project.id as String?)
                             }
                         }
-                        HStack {
-                            Text("Estimación")
-                            Spacer()
-                            if vm.estimatedMinutes != nil {
-                                EstimateStepper(minutes: Binding(
-                                    get: { vm.estimatedMinutes ?? 25 },
-                                    set: { vm.estimatedMinutes = $0 }
-                                ))
-                            } else {
-                                Button("Añadir") {
-                                    vm.estimatedMinutes = 25
+                        // Un solo control (ODD 053 S4): 0 = sin estimación.
+                        Stepper(
+                            vm.estimatedMinutes.map { L("%d min", $0) }
+                                ?? NSLocalizedString("Sin estimación",
+                                                     comment: ""),
+                            value: Binding(
+                                get: { vm.estimatedMinutes ?? 0 },
+                                set: { vm.estimatedMinutes = $0 == 0
+                                       ? nil : $0 }
+                            ),
+                            in: 0...480, step: 5)
+                        if let recurrence = vm.recurrence,
+                           isAdvanced(recurrence) {
+                            // La config avanzada (intervalos/días) no se
+                            // destruye desde el picker: se mira y se edita
+                            // en la web (enlace honesto del brief).
+                            LabeledContent("Repetición",
+                                           value: NSLocalizedString(
+                                               "Personalizada", comment: ""))
+                            Link("Editar en la web",
+                                 destination: OrdoConfig.webURL)
+                                .font(.caption)
+                        } else {
+                            Picker("Repetición", selection: Binding(
+                                get: { vm.recurrence?.pattern },
+                                set: {
+                                    vm.recurrence = $0.map {
+                                        RecurrenceConfig(pattern: $0)
+                                    }
                                 }
+                            )) {
+                                Text("Sin repetición").tag(nil as String?)
+                                Text("Diaria").tag("DAILY" as String?)
+                                Text("Semanal").tag("WEEKLY" as String?)
+                                Text("Mensual").tag("MONTHLY" as String?)
                             }
-                        }
-                        if vm.estimatedMinutes != nil {
-                            Button("Quitar estimación", role: .destructive) {
-                                vm.estimatedMinutes = nil
-                            }
-                            .font(.caption)
-                        }
-                        Picker("Repetición", selection: Binding(
-                            get: { vm.recurrence?.pattern },
-                            set: {
-                                vm.recurrence = $0.map {
-                                    RecurrenceConfig(pattern: $0)
-                                }
-                            }
-                        )) {
-                            Text("Sin repetición").tag(nil as String?)
-                            Text("Diaria").tag("DAILY" as String?)
-                            Text("Semanal").tag("WEEKLY" as String?)
-                            Text("Mensual").tag("MONTHLY" as String?)
                         }
                     }
                     Section("Subtareas") {
@@ -181,7 +192,7 @@ private struct DetailForm: View {
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel(
-                                        "Descartar sugerencia \(title)")
+                                        L("Descartar sugerencia %@", title))
                                 }
                             }
                         }
@@ -269,6 +280,35 @@ private struct DetailForm: View {
         newSubtask = ""
         Task { await vm.addSubtask(title: title) }
     }
+
+    /// Hora del bloque como `Date` para `DatePicker(.hourAndMinute)`:
+    /// "HH:mm" ↔ fecha de hoy con esa hora (nil hasta que se elige).
+    private var hourBinding: Binding<Date> {
+        let calendar = Calendar.current
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return Binding(
+            get: {
+                if !vm.scheduledTime.isEmpty,
+                   let date = formatter.date(from: vm.scheduledTime) {
+                    return calendar.date(
+                        bySettingHour: calendar.component(.hour, from: date),
+                        minute: calendar.component(.minute, from: date),
+                        second: 0, of: Date()) ?? Date()
+                }
+                return calendar.date(bySettingHour: 9, minute: 0, second: 0,
+                                     of: Date()) ?? Date()
+            },
+            set: { vm.scheduledTime = formatter.string(from: $0) }
+        )
+    }
+
+    /// Recurrencia con intervalos o días concretos: solo lectura en el móvil.
+    private func isAdvanced(_ config: RecurrenceConfig) -> Bool {
+        config.interval > 1 || config.daysOfWeek != nil
+            || config.dayOfMonth != nil
+    }
 }
 
 /// Fila de subtarea con completar y eliminar.
@@ -315,15 +355,6 @@ private struct SubtaskTitle: View {
             .strikethrough(done)
             .foregroundStyle(done ? Color.secondary : Color.primary)
             .lineLimit(2)
-    }
-}
-
-/// Paso de estimación en bloques de 5 minutos.
-private struct EstimateStepper: View {
-    @Binding var minutes: Int
-
-    var body: some View {
-        Stepper(L("%d min", minutes), value: $minutes, in: 5...480, step: 5)
     }
 }
 

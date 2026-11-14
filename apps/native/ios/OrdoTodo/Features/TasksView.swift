@@ -5,8 +5,8 @@ import SwiftUI
 /// `TasksScreen.kt`: el segmentado ES el ámbito (sin scope bar aparte).
 struct TasksView: View {
     @Environment(SessionStore.self) private var session
+    @Environment(DeepLinkRouter.self) private var router
     @State private var vm: TasksViewModel?
-    @State private var showCapture = false
 
     var body: some View {
         Group {
@@ -29,13 +29,14 @@ struct TasksView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Añadir tarea", systemImage: "plus") {
-                    showCapture = true
+                    router.openCapture(plansToday: false)
                 }
                 .accessibilityLabel("Añadir tarea")
             }
         }
-        .sheet(isPresented: $showCapture) {
-            CaptureSheet {
+        .onChange(of: router.showCapture) {
+            // Al cerrar la captura compartida, refresca la lista.
+            if !router.showCapture, vm != nil {
                 Task { await vm?.load() }
             }
         }
@@ -109,12 +110,6 @@ private struct TasksContent: View {
         }
         .refreshable { await vm.load() }
         .task { await vm.load() }
-        .onReceive(NotificationCenter.default.publisher(
-            for: .ordoFilterProject)) { note in
-            if let id = note.object as? String {
-                vm.filterByProject(id: id)
-            }
-        }
         .toolbar {
             if vm.projectFilter != nil {
                 ToolbarItem(placement: .cancellationAction) {

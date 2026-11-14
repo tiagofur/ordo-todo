@@ -2,12 +2,13 @@ import SwiftUI
 
 /// Fila de tarea compartida Hoy/Tareas (ODD 052 T3): círculo iOS, título a
 /// 2 líneas, hora y punto de proyecto. Acciones por closures para no acoplar
-/// los ViewModels. El detalle con vista previa llega en T5.
+/// los ViewModels. "Posponer a mañana" en el swipe final (ODD 053 S1).
 struct TaskRow: View {
     let task: TodayTask
     let onToggle: () -> Void
     let onDelete: () -> Void
     var onFocus: (() -> Void)? = nil
+    var onTomorrow: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -16,7 +17,8 @@ struct TaskRow: View {
             } label: {
                 Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
-                    .foregroundStyle(task.isDone ? Color.secondary : Color.purple)
+                    .foregroundStyle(task.isDone ? Color.secondary
+                                                 : Color.ordoAction)
                     .accessibilityLabel(task.isDone ? "Reabrir" : "Completar")
             }
             .buttonStyle(.plain)
@@ -35,7 +37,7 @@ struct TaskRow: View {
                     if let project = task.project {
                         HStack(spacing: 4) {
                             Circle()
-                                .fill(Color(hex: project.color) ?? .purple)
+                                .fill(Color(hex: project.color) ?? .ordoAction)
                                 .frame(width: 8, height: 8)
                                 .accessibilityHidden(true)
                             Text(project.name)
@@ -62,6 +64,12 @@ struct TaskRow: View {
             Button("Eliminar", systemImage: "trash", role: .destructive) {
                 withAnimation { onDelete() }
             }
+            if let onTomorrow, !task.isDone {
+                Button(L("Posponer a mañana"), systemImage: "sunrise") {
+                    withAnimation { onTomorrow() }
+                }
+                .tint(.orange)
+            }
         }
         .contextMenu {
             Button(task.isDone ? "Reabrir" : "Completar",
@@ -71,6 +79,11 @@ struct TaskRow: View {
             if let onFocus, !task.isDone {
                 Button("Empezar foco", systemImage: "timer") {
                     onFocus()
+                }
+            }
+            if let onTomorrow, !task.isDone {
+                Button(L("Posponer a mañana"), systemImage: "sunrise") {
+                    onTomorrow()
                 }
             }
             Button("Eliminar", systemImage: "trash", role: .destructive) {

@@ -1,21 +1,21 @@
 import SwiftUI
 
-/// Shell nativo iOS (ODD 052 T2): TabView flotante Liquid Glass + búsqueda.
-/// Traducción de la shell M3 de Android (NavigationBar/rail) a HIG:
-/// tab bar cápsula que encoge al hacer scroll, search como destino dedicado,
-/// accesorio inferior con el progreso del día.
+/// Shell nativo iOS (ODD 052 T2 + ODD 053 S4): TabView flotante Liquid Glass
+/// de 4 tabs. Traducción de la shell M3 de Android (NavigationBar/rail) a
+/// HIG: tab bar cápsula que encoge al hacer scroll y accesorio inferior con
+/// el progreso del día; la búsqueda vive dentro de Tareas.
 struct ContentView: View {
     @Environment(SessionStore.self) private var session
     @Environment(DeepLinkRouter.self) private var router
     @State private var hoyVM: HoyViewModel?
+    @State private var habitsVM: HabitsViewModel?
     @State private var focusVM: FocusViewModel?
-    @State private var searchText = ""
 
     var body: some View {
         @Bindable var router = router
         if !session.isSignedIn {
             AuthView()
-        } else if let vm = hoyVM, let focus = focusVM {
+        } else if let vm = hoyVM, let habits = habitsVM, let focus = focusVM {
             TabView(selection: $router.selectedTab) {
                 Tab("Hoy", systemImage: "sun.max", value: OrdoTab.hoy) {
                     NavigationStack {
@@ -38,14 +38,10 @@ struct ContentView: View {
                         SettingsView()
                     }
                 }
-                Tab("Buscar", systemImage: "magnifyingglass",
-                    value: OrdoTab.buscar) {
-                    NavigationStack {
-                        SearchTabView()
-                    }
-                }
             }
             .tabBarMinimizeBehavior(.onScrollDown)
+            .environment(vm)
+            .environment(habits)
             .environment(focus)
             .tabViewBottomAccessory {
                 if focus.isActive {
@@ -54,7 +50,7 @@ struct ContentView: View {
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "timer")
-                                .foregroundStyle(.purple)
+                                .foregroundStyle(Color.ordoAction)
                                 .accessibilityHidden(true)
                             Text(focus.taskTitle ?? focus.phaseLabel)
                                 .font(.caption)
@@ -71,8 +67,8 @@ struct ContentView: View {
                           focus.remainingText))
                 } else if vm.allTasks.count > 0 {
                     HStack(spacing: 8) {
-                        ProgressView(value: vm.capacity.clampedProgress)
-                            .tint(.purple)
+                        ProgressView(value: vm.doneProgress)
+                            .tint(Color.ordoAction)
                         Text(vm.progressText)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -85,22 +81,22 @@ struct ContentView: View {
             .fullScreenCover(isPresented: $router.showFocus) {
                 FocusView(vm: focus)
             }
+            // Única presentación de la captura (ODD 053 S2): desde Hoy sin
+            // fecha explícita la tarea se planifica para hoy (brief 050).
             .sheet(isPresented: $router.showCapture) {
-                CaptureSheet(initialText: router.captureText ?? "") {
+                CaptureSheet(
+                    initialText: router.captureText ?? "",
+                    planForToday: router.capturePlansToday) {
                     router.showCapture = false
                     Task { await vm.load() }
                 }
-            }
-            .searchable(text: $searchText, placement: .automatic)
-            .searchSuggestions {
-                Text("Hoy").searchCompletion("hoy")
-                Text("Vencidas").searchCompletion("vencidas")
             }
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .task {
                     hoyVM = HoyViewModel(session: session)
+                    habitsVM = HabitsViewModel(session: session)
                     focusVM = FocusViewModel(session: session)
                 }
         }

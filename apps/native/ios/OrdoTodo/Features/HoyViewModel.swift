@@ -3,6 +3,9 @@ import Foundation
 /// Configuración compartida: mismo backend NestJS que Android (`/api/v1`).
 enum OrdoConfig {
     static let baseURL = URL(string: "https://api.ordotodo.app/api/v1")!
+    /// Web app: destino de los enlaces honestos ("esto se gestiona en la
+    /// web") según el brief de PRODUCT.md (ODD 053 S4).
+    static let webURL = URL(string: "https://ordotodo.app")!
 }
 
 /// Estado de Hoy (ODD 052 T2): espejo de `HoyViewModel`/`HoyUiState` de Android.
@@ -18,6 +21,9 @@ final class HoyViewModel {
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var isStale = false
+    /// Ventana de deshacer del último eliminado (ODD 053 S1).
+    private(set) var undoTaskId: String?
+    private(set) var undoSnapshot: TodayResponse?
 
     init(session: SessionStore, baseURL: URL = OrdoConfig.baseURL,
          settings: AppSettings = .shared) {
@@ -42,6 +48,14 @@ final class HoyViewModel {
         calculateDayCapacity(allTasks,
                              availableMinutes: settings.availableMinutes)
     }
+    /// Fracción completada: lo que dibuja el anillo (ODD 053 S1).
+    var doneProgress: Double { doneFraction(allTasks) }
+
+    /// Vencidas sin hacer: la sección que se pliega y admite "Pasar a hoy".
+    var openOverdue: [TodayTask] {
+        guard let response else { return [] }
+        return response.overdue.filter { !$0.isDone }
+    }
 
     var progressText: String {
         let total = allTasks.count
@@ -64,6 +78,7 @@ final class HoyViewModel {
             response = fresh
             isStale = false
             DayCache.shared.save(today: fresh)
+            mergePendingOps()
         } catch {
             if response == nil {
                 let cached = DayCache.shared.load()
@@ -71,9 +86,37 @@ final class HoyViewModel {
                     response = today
                     isStale = true
                     errorMessage = "Sin conexión: mostrando copia guardada"
+                    // Sin red la captura reciente también debe verse con su
+                    // chip "Pendiente" (P2 revisión #529).
+                    mergePendingOps()
                 } else {
                     errorMessage = "No se pudo cargar el día"
                 }
+            } else {
+                errorMessage = "Sin conexión"
+                mergePendingOps()
+            }
+        }
+    }
+
+    /// Refleja la cola offline sobre el día: lo capturado sin red aparece con
+    /// el chip "Pendiente" y los flips pendientes se aplican localmente.
+    @MainActor
+    private func mergePendingOps() {
+        for op in Outbox.shared.pending {
+            switch op {
+            case .createTask(let localId, let title, let date, let time,
+                             let priority, _, _):
+                let task = TodayTask(
+                    id: localId, title: title, priority: priority ?? "MEDIUM",
+                    doDate: date, scheduledTime: time, pendingSync: true)
+                appendLocal(task)
+            case .statusFlip(let id, let done, _):
+                if allTasks.contains(where: { $0.id == id }) {
+                    applyLocal(id: id, done: done)
+                }
+            case .habitCheck:
+                break
             }
         }
     }
@@ -103,18 +146,108 @@ final class HoyViewModel {
         Task { @MainActor in await self.drain() }
     }
 
-    /// Elimina con reversión si la red falla (deshacer con re-tap llega en T3).
+    /// Elimina con deshacer (ODD 053 S1): la ida al servidor espera 5 s para
+    /// dar ventana a "Deshacer"; si la red falla, se recarga y se avisa.
+    /// Borrar otra tarea durante la ventana confirma la anterior al momento
+    /// (corrección P2 revisión #529: antes el primer DELETE se perdía).
     @MainActor
     func remove(_ task: TodayTask) {
+        if let pending = undoTaskId, pending != task.id {
+            // Ventana previa sustituida: su DELETE sale ya, sin esperar.
+            undoTaskId = nil
+            undoSnapshot = nil
+            let previous = pending
+            Task { @MainActor in
+                _ = try? await self.client.delete("/tasks/\(previous)")
+            }
+        }
+        undoSnapshot = response
+        undoTaskId = task.id
+        removeLocal(id: task.id)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            guard self.undoTaskId == task.id else { return } // deshecho
+            self.undoTaskId = nil
+            self.undoSnapshot = nil
+            await self.commitDelete(task.id)
+        }
+    }
+
+    @MainActor
+    private func commitDelete(_ id: String) async {
+        do {
+            try await self.client.delete("/tasks/\(id)")
+        } catch {
+            await self.load()
+            self.errorMessage = "Sin conexión: no se eliminó"
+        }
+    }
+
+    /// Restaura la tarea eliminada dentro de la ventana de deshacer.
+    @MainActor
+    func undoRemove() {
+        guard let snapshot = undoSnapshot, undoTaskId != nil else { return }
+        undoTaskId = nil
+        undoSnapshot = nil
+        response = snapshot
+    }
+
+    /// Posponer a mañana (ODD 053 S1, swipe "Mañana"). Parchea el campo que
+    /// puso la tarea en Hoy — `dueDate` vencida → mañana, `scheduledDate` de
+    /// hoy → mañana — y SIEMPRE `startDate=mañana`, la única forma de que el
+    /// backend la saque de Hoy (`available` incluye lo planificado para otro
+    /// día; `notYetAvailable` no se muestra). `doDate` es invisible para
+    /// `GET /tasks/today` (P1 #529, verificado contra dev con curl).
+    @MainActor
+    func moveToTomorrow(_ task: TodayTask) {
+        let todayKey = isoDay(Date())
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
+                                             to: Date()) ?? Date()
+        let tomorrowKey = isoDay(tomorrow)
+        var patch: [String: String] = ["startDate": tomorrowKey]
+        if let due = task.dueDate.map({ String($0.prefix(10)) }),
+           due <= todayKey {
+            patch["dueDate"] = tomorrowKey
+        }
+        if task.scheduledDate.map({ String($0.prefix(10)) }) == todayKey {
+            patch["scheduledDate"] = tomorrowKey
+        }
         removeLocal(id: task.id)
         Task { @MainActor in
             do {
-                try await self.client.delete("/tasks/\(task.id)")
+                let body = try JSONSerialization.data(withJSONObject: patch)
+                try await self.client.patch("/tasks/\(task.id)", body: body)
             } catch {
                 await self.load()
-                self.errorMessage = "Sin conexión: no se eliminó"
+                self.errorMessage = "Sin conexión: no se pospuso"
             }
         }
+    }
+
+    /// "Pasar a hoy": trae todas las vencidas abiertas al día (ODD 053 S1).
+    /// Vencidas = `dueDate` pasada → la fecha límite pasa a hoy (P1 #529:
+    /// es el campo que el backend clasifica, no `doDate`).
+    @MainActor
+    func bringOverdueToToday() {
+        let overdue = openOverdue
+        guard !overdue.isEmpty else { return }
+        let body = try? JSONSerialization.data(
+            withJSONObject: ["dueDate": isoDay(Date())])
+        guard let body else { return }
+        Task { @MainActor in
+            for task in overdue {
+                _ = try? await self.client.patch("/tasks/\(task.id)",
+                                                 body: body)
+            }
+            await self.load()
+        }
+    }
+
+    private func isoDay(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f.string(from: date)
     }
 
     // MARK: - Local
@@ -152,5 +285,14 @@ final class HoyViewModel {
             scheduledToday: drop(response.scheduledToday),
             available: drop(response.available),
             notYetAvailable: response.notYetAvailable)
+    }
+
+    /// Añade una tarea local (captura pendiente de sincronizar) a "Cuando sea".
+    @MainActor
+    private func appendLocal(_ task: TodayTask) {
+        guard var response,
+              !allTasks.contains(where: { $0.id == task.id }) else { return }
+        response.available.append(task)
+        self.response = response
     }
 }
