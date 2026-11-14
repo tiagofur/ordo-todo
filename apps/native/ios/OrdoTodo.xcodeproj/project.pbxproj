@@ -68,6 +68,7 @@
 				1A2B3C4D5E6F708190A1B223,
 				1A2B3C4D5E6F708190A1B224,
 				1A2B3C4D5E6F708190A1B22D,
+				2B3C4D5E6F708190A1B00460,
 				1A2B3C4D5E6F708190A1B320,
 				1A2B3C4D5E6F708190A1B321,
 				1A2B3C4D5E6F708190A1B322,
@@ -139,6 +140,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2B3C4D5E6F708190A1B00461 /* NotificationActions.swift in Sources */,
 				1A2B3C4D5E6F708190A1B231,
 				1A2B3C4D5E6F708190A1B232,
 				1A2B3C4D5E6F708190A1B233,
@@ -294,6 +296,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.swift;
 			path = OrdoTheme.swift;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B00460 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = NotificationActions.swift;
 			sourceTree = "<group>";
 		};
 		1A2B3C4D5E6F708190A1B320 = {
@@ -1130,6 +1138,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2B3C4D5E6F708190A1B00463 /* TaskReminderLogicTests.swift in Sources */,
 				2B3C4D5E6F708190A1B0431 /* DaySectioningTests.swift in Sources */,
 				2B3C4D5E6F708190A1B0432 /* CaptureParsingTests.swift in Sources */,
 				2B3C4D5E6F708190A1B0433 /* ContractDecodingTests.swift in Sources */,
@@ -1172,8 +1181,15 @@
 				2B3C4D5E6F708190A1B0423 /* ContractDecodingTests.swift */,
 				2B3C4D5E6F708190A1B0424 /* HabitsStationsTests.swift */,
 				2B3C4D5E6F708190A1B0425 /* DeepLinkTests.swift */,
+				2B3C4D5E6F708190A1B00462 /* TaskReminderLogicTests.swift */,
 			);
 			path = OrdoTodoTests;
+			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B00462 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = TaskReminderLogicTests.swift;
 			sourceTree = "<group>";
 		};
 		2B3C4D5E6F708190A1B0421 = {
@@ -1206,9 +1222,17 @@
 			path = DeepLinkTests.swift;
 			sourceTree = "<group>";
 		};
+		2B3C4D5E6F708190A1B00461 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B00460 /* NotificationActions.swift */;
+		};
 		2B3C4D5E6F708190A1B00450 = {
 			isa = PBXBuildFile;
 			fileRef = 1A2B3C4D5E6F708190A1B22D /* OrdoTheme.swift */;
+		};
+		2B3C4D5E6F708190A1B00463 = {
+			isa = PBXBuildFile;
+			fileRef = 2B3C4D5E6F708190A1B00462 /* TaskReminderLogicTests.swift */;
 		};
 		2B3C4D5E6F708190A1B0431 = {
 			isa = PBXBuildFile;

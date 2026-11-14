@@ -113,6 +113,11 @@ private struct SettingsForm: View {
                     Text("30 min antes").tag(30)
                 }
                 .pickerStyle(.segmented)
+                // ODD 054 T1: la antelación aplica a hábitos Y a las tareas
+                // con hora de bloque.
+                Text("Se aplica a hábitos y a tareas con hora")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Toggle("Recordar hábitos", isOn: Binding(
                     get: { vm.settings.habitRemindersEnabled },
                     set: {

@@ -170,11 +170,12 @@ struct TodayView: View {
         .buttonStyle(.plain)
     }
 
-    /// Reprograma hábitos + planning tras cada pull (self-heal) y guarda
-    /// la foto del día para el Widget.
+    /// Reprograma hábitos + planning + avisos de tareas tras cada pull
+    /// (self-heal) y guarda la foto del día para el Widget.
     private func reschedule() {
         NotificationScheduler.reschedule(habits: habitsVM.habits,
-                                         day: vm.response)
+                                         day: vm.response,
+                                         tasks: vm.allTasks)
         let open = vm.allTasks.filter { !$0.isDone }.prefix(3).map {
             DaySnapshotTask(title: $0.title, time: $0.scheduledTime,
                             done: $0.isDone)

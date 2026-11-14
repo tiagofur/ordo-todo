@@ -6003,6 +6003,52 @@
           }
         }
       }
+    },
+    "Es la hora de esta tarea": {
+      "comment": "",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's time for this task"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es la hora de esta tarea"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "É a hora desta tarefa"
+          }
+        }
+      }
+    },
+    "Se aplica a hábitos y a tareas con hora": {
+      "comment": "",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies to habits and timed tasks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se aplica a hábitos y a tareas con hora"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplica-se a hábitos e tarefas com hora"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

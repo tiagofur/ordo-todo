@@ -8,6 +8,13 @@ struct OrdoTodoApp: App {
     @State private var router = DeepLinkRouter()
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        // Avisos de tarea con acciones Hecho/Posponer (ODD 054 T1).
+        UNUserNotificationCenter.current().delegate =
+            TaskNotificationHandler.shared
+        NotificationScheduler.registerCategories()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
