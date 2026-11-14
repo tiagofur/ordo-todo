@@ -93,6 +93,11 @@ struct FocusView: View {
             if vm.starting {
                 ProgressView()
             }
+            if let message = vm.errorMessage {
+                Text(LocalizedStringKey(message))
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -427,6 +427,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2B3C4D5E6F708190A1B00450 /* OrdoTheme.swift in Sources */,
 				1A2B3C4D5E6F708190A1BE210,
 				1A2B3C4D5E6F708190A1BE211,
 				1A2B3C4D5E6F708190A1BE212,
@@ -1204,6 +1205,10 @@
 			lastKnownFileType = sourcecode.swift;
 			path = DeepLinkTests.swift;
 			sourceTree = "<group>";
+		};
+		2B3C4D5E6F708190A1B00450 = {
+			isa = PBXBuildFile;
+			fileRef = 1A2B3C4D5E6F708190A1B22D /* OrdoTheme.swift */;
 		};
 		2B3C4D5E6F708190A1B0431 = {
 			isa = PBXBuildFile;

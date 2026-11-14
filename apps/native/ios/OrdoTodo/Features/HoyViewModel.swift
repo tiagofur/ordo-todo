@@ -86,11 +86,15 @@ final class HoyViewModel {
                     response = today
                     isStale = true
                     errorMessage = "Sin conexión: mostrando copia guardada"
+                    // Sin red la captura reciente también debe verse con su
+                    // chip "Pendiente" (P2 revisión #529).
+                    mergePendingOps()
                 } else {
                     errorMessage = "No se pudo cargar el día"
                 }
             } else {
                 errorMessage = "Sin conexión"
+                mergePendingOps()
             }
         }
     }
@@ -144,8 +148,19 @@ final class HoyViewModel {
 
     /// Elimina con deshacer (ODD 053 S1): la ida al servidor espera 5 s para
     /// dar ventana a "Deshacer"; si la red falla, se recarga y se avisa.
+    /// Borrar otra tarea durante la ventana confirma la anterior al momento
+    /// (corrección P2 revisión #529: antes el primer DELETE se perdía).
     @MainActor
     func remove(_ task: TodayTask) {
+        if let pending = undoTaskId, pending != task.id {
+            // Ventana previa sustituida: su DELETE sale ya, sin esperar.
+            undoTaskId = nil
+            undoSnapshot = nil
+            let previous = pending
+            Task { @MainActor in
+                _ = try? await self.client.delete("/tasks/\(previous)")
+            }
+        }
         undoSnapshot = response
         undoTaskId = task.id
         removeLocal(id: task.id)
@@ -154,34 +169,53 @@ final class HoyViewModel {
             guard self.undoTaskId == task.id else { return } // deshecho
             self.undoTaskId = nil
             self.undoSnapshot = nil
-            do {
-                try await self.client.delete("/tasks/\(task.id)")
-            } catch {
-                await self.load()
-                self.errorMessage = "Sin conexión: no se eliminó"
-            }
+            await self.commitDelete(task.id)
+        }
+    }
+
+    @MainActor
+    private func commitDelete(_ id: String) async {
+        do {
+            try await self.client.delete("/tasks/\(id)")
+        } catch {
+            await self.load()
+            self.errorMessage = "Sin conexión: no se eliminó"
         }
     }
 
     /// Restaura la tarea eliminada dentro de la ventana de deshacer.
     @MainActor
     func undoRemove() {
-        guard let snapshot = undoSnapshot, let id = undoTaskId else { return }
+        guard let snapshot = undoSnapshot, undoTaskId != nil else { return }
         undoTaskId = nil
         undoSnapshot = nil
         response = snapshot
-        _ = id
     }
 
-    /// Posponer a mañana: sale de Hoy (ODD 053 S1, swipe "Mañana").
+    /// Posponer a mañana (ODD 053 S1, swipe "Mañana"). Parchea el campo que
+    /// puso la tarea en Hoy — `dueDate` vencida → mañana, `scheduledDate` de
+    /// hoy → mañana — y SIEMPRE `startDate=mañana`, la única forma de que el
+    /// backend la saque de Hoy (`available` incluye lo planificado para otro
+    /// día; `notYetAvailable` no se muestra). `doDate` es invisible para
+    /// `GET /tasks/today` (P1 #529, verificado contra dev con curl).
     @MainActor
     func moveToTomorrow(_ task: TodayTask) {
+        let todayKey = isoDay(Date())
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
+                                             to: Date()) ?? Date()
+        let tomorrowKey = isoDay(tomorrow)
+        var patch: [String: String] = ["startDate": tomorrowKey]
+        if let due = task.dueDate.map({ String($0.prefix(10)) }),
+           due <= todayKey {
+            patch["dueDate"] = tomorrowKey
+        }
+        if task.scheduledDate.map({ String($0.prefix(10)) }) == todayKey {
+            patch["scheduledDate"] = tomorrowKey
+        }
         removeLocal(id: task.id)
         Task { @MainActor in
             do {
-                let body = try JSONSerialization.data(
-                    withJSONObject: ["doDate": isoDay(Date().addingTimeInterval(
-                        86_400))])
+                let body = try JSONSerialization.data(withJSONObject: patch)
                 try await self.client.patch("/tasks/\(task.id)", body: body)
             } catch {
                 await self.load()
@@ -191,12 +225,14 @@ final class HoyViewModel {
     }
 
     /// "Pasar a hoy": trae todas las vencidas abiertas al día (ODD 053 S1).
+    /// Vencidas = `dueDate` pasada → la fecha límite pasa a hoy (P1 #529:
+    /// es el campo que el backend clasifica, no `doDate`).
     @MainActor
     func bringOverdueToToday() {
         let overdue = openOverdue
         guard !overdue.isEmpty else { return }
         let body = try? JSONSerialization.data(
-            withJSONObject: ["doDate": isoDay(Date())])
+            withJSONObject: ["dueDate": isoDay(Date())])
         guard let body else { return }
         Task { @MainActor in
             for task in overdue {

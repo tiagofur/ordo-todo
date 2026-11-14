@@ -23,9 +23,6 @@ struct HabitsView: View {
             .sheet(item: $sheet) { mode in
                 HabitSheet(vm: vm, mode: mode)
             }
-            // La carga vive en el VM compartido (Hoy también la dispara);
-            // entrar directo a la tab por deep link necesita su propio arranque.
-            .task { await habitsVM.load() }
     }
 }
 

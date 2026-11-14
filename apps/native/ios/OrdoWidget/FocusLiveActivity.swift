@@ -66,7 +66,7 @@ private struct FocusLockScreen: View {
         HStack(spacing: 12) {
             Image(systemName: "timer")
                 .font(.title2)
-                .foregroundStyle(.purple)
+                .foregroundStyle(Color.ordoAction)
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.phaseLabel)
                     .font(.headline)

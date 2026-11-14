@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Shell nativo iOS (ODD 052 T2): TabView flotante Liquid Glass + búsqueda.
-/// Traducción de la shell M3 de Android (NavigationBar/rail) a HIG:
-/// tab bar cápsula que encoge al hacer scroll, search como destino dedicado,
-/// accesorio inferior con el progreso del día.
+/// Shell nativo iOS (ODD 052 T2 + ODD 053 S4): TabView flotante Liquid Glass
+/// de 4 tabs. Traducción de la shell M3 de Android (NavigationBar/rail) a
+/// HIG: tab bar cápsula que encoge al hacer scroll y accesorio inferior con
+/// el progreso del día; la búsqueda vive dentro de Tareas.
 struct ContentView: View {
     @Environment(SessionStore.self) private var session
     @Environment(DeepLinkRouter.self) private var router

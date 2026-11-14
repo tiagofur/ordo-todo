@@ -125,6 +125,9 @@ final class FocusViewModel {
                 endsAt = nil
                 stopTicking()
                 cancelEndNotification()
+                // Sin esto la Live Activity seguía contando hasta 0:00
+                // durante toda la pausa (P2 revisión #529).
+                updateLiveActivity()
             } catch {
                 errorMessage = "No se pudo pausar"
             }
@@ -142,6 +145,7 @@ final class FocusViewModel {
                     pausedRemaining = nil
                     startTicking()
                     await scheduleEndNotification()
+                    updateLiveActivity()
                 }
             } catch {
                 errorMessage = "No se pudo reanudar"
