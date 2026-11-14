@@ -318,6 +318,12 @@ final class FocusViewModel {
         } catch { /* valores por defecto */ }
     }
 
+    /// Recarga la config de Pomodoro (ODD 053 S2): Ajustes la llama tras
+    /// guardar para que el ciclo en curso ya use la nueva duración.
+    func refreshConfig() async {
+        await loadConfig()
+    }
+
     private func restore() async {
         do {
             let data = try await client.getData("/timers/active")
@@ -336,7 +342,19 @@ final class FocusViewModel {
                 await scheduleEndNotification()
             }
             taskId = payload.taskId
+            await restoreTitle(taskId: payload.taskId)
         } catch { /* sin sesión activa */ }
+    }
+
+    /// Recupera el título de la tarea al restaurar una sesión (ODD 053 S2):
+    /// sin él, el mini-reproductor y la Live Activity salían anónimos.
+    private func restoreTitle(taskId: String?) async {
+        guard let taskId, taskTitle == nil else { return }
+        struct TaskTitle: Decodable { var title: String }
+        guard let data = try? await client.getData("/tasks/\(taskId)"),
+              let task = try? decode(TaskTitle.self, from: data)
+        else { return }
+        taskTitle = task.title
     }
 
     private func decode<T: Decodable>(_ type: T.Type,

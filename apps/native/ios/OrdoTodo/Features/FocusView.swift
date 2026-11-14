@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Foco a pantalla completa (ODD 052): numerales grandes, anillo de avance,
-/// la tarea con controles pausar/reanudar · terminar · saltar descanso.
-/// Se abre desde el mini-reproductor; se cierra deslizando (la sesión sigue).
+/// Foco a pantalla completa (ODD 052 + ODD 053 S2): numerales grandes, anillo
+/// de avance, la tarea con controles pausar/reanudar · terminar · saltar
+/// descanso. Sin sesión activa ofrece arranque libre por duración (aquí
+/// aterrizan `ordo://foco`, Siri y el intent, antes controles fantasma a 0:00).
 struct FocusView: View {
     @Bindable var vm: FocusViewModel
     @Environment(\.dismiss) private var dismiss
@@ -10,51 +11,93 @@ struct FocusView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
-                Text(vm.phaseLabel)
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                ZStack {
-                    Gauge(value: vm.progress) { Text(vm.phaseLabel) }
-                        .gaugeStyle(.accessoryCircular)
-                        .tint(vm.mode == .work ? .purple : .green)
-                        .scaleEffect(3)
-                        .frame(width: 200, height: 200)
-                    Text(vm.remainingText)
-                        .font(.system(size: 54, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                }
-                .padding(.vertical, 24)
-                if let title = vm.taskTitle {
-                    Text(title)
-                        .font(.title3)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                }
-                Text(vm.pomodoroLine)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                controls
-                Spacer()
+            if vm.isActive {
+                activeSession
+            } else {
+                freeStart
             }
-            .padding()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar") { dismiss() }
+        }
+    }
+
+    private var activeSession: some View {
+        VStack(spacing: 20) {
+            Text(vm.phaseLabel)
+                .font(.headline)
+                .foregroundStyle(.secondary)
+            ZStack {
+                Gauge(value: vm.progress) { Text(vm.phaseLabel) }
+                    .gaugeStyle(.accessoryCircular)
+                    .tint(vm.mode == .work ? Color.ordoAction : .green)
+                    .scaleEffect(3)
+                    .frame(width: 200, height: 200)
+                Text(vm.remainingText)
+                    .font(.system(size: 54, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+            }
+            .padding(.vertical, 24)
+            if let title = vm.taskTitle {
+                Text(title)
+                    .font(.title3)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            Text(vm.pomodoroLine)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            controls
+            Spacer()
+        }
+        .padding()
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cerrar") { dismiss() }
+            }
+            ToolbarItem(placement: .destructiveAction) {
+                Button("Detener", role: .destructive) {
+                    confirmStop = true
                 }
-                ToolbarItem(placement: .destructiveAction) {
+                .alert("Detener el foco", isPresented: $confirmStop) {
+                    Button("Cancelar", role: .cancel) {}
                     Button("Detener", role: .destructive) {
-                        confirmStop = true
-                    }
-                    .alert("Detener el foco", isPresented: $confirmStop) {
-                        Button("Cancelar", role: .cancel) {}
-                        Button("Detener", role: .destructive) {
-                            vm.stopToIdle()
-                            dismiss()
-                        }
+                        vm.stopToIdle()
+                        dismiss()
                     }
                 }
+            }
+        }
+    }
+
+    /// Arranque libre (ODD 053 S2): foco sin tarea, con la duración a elegir.
+    private var freeStart: some View {
+        VStack(spacing: 16) {
+            ContentUnavailableView {
+                Label("Sin foco activo", systemImage: "timer")
+            } description: {
+                Text("Elige una duración para empezar")
+            }
+            HStack(spacing: 12) {
+                ForEach([15, 25, 45, 60], id: \.self) { minutes in
+                    Button {
+                        vm.start(minutes: minutes)
+                    } label: {
+                        Text(L("%d min", minutes))
+                            .font(.headline)
+                            .padding(.horizontal, 6)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .padding(.horizontal, 24)
+            if vm.starting {
+                ProgressView()
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cerrar") { dismiss() }
             }
         }
     }

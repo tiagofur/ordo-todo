@@ -1,36 +1,31 @@
 import SwiftUI
 
-/// Pestaña Hábitos (ODD 052): lista por momento con check-in, crear/editar
-/// y línea de estaciones. La estación de hoy ES el control: tocarla cumple
-/// el hábito y la línea crece. HIG: `List` agrupada, sheet para el formulario.
+/// Pestaña Hábitos (ODD 052 + ODD 053 S2): lista por momento con check-in,
+/// crear/editar y línea de estaciones. La estación de hoy ES el control:
+/// tocarla cumple el hábito y la línea crece. HIG: `List` agrupada, sheet
+/// para el formulario. Consume el `HabitsViewModel` compartido del entorno
+/// (la sección de Hoy y esta tab marcan la misma instancia).
 struct HabitsView: View {
-    @Environment(SessionStore.self) private var session
-    @State private var vm: HabitsViewModel?
+    @Environment(HabitsViewModel.self) private var habitsVM
     @State private var sheet: HabitSheetMode?
 
     var body: some View {
-        Group {
-            if let vm {
-                HabitsList(vm: vm, sheet: $sheet)
-            } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .task { vm = HabitsViewModel(session: session) }
-            }
-        }
-        .navigationTitle("Hábitos")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Añadir hábito", systemImage: "plus") {
-                    sheet = .create
+        @Bindable var vm = habitsVM
+        HabitsList(vm: vm, sheet: $sheet)
+            .navigationTitle("Hábitos")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Añadir hábito", systemImage: "plus") {
+                        sheet = .create
+                    }
                 }
             }
-        }
-        .sheet(item: $sheet) { mode in
-            if let vm {
+            .sheet(item: $sheet) { mode in
                 HabitSheet(vm: vm, mode: mode)
             }
-        }
+            // La carga vive en el VM compartido (Hoy también la dispara);
+            // entrar directo a la tab por deep link necesita su propio arranque.
+            .task { await habitsVM.load() }
     }
 }
 

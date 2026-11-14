@@ -26,6 +26,8 @@ struct SettingsView: View {
 
 private struct SettingsForm: View {
     @Bindable var vm: SettingsViewModel
+    @Environment(FocusViewModel.self) private var focus
+    @Environment(DeepLinkRouter.self) private var router
     @State private var showDelete = false
 
     var body: some View {
@@ -63,7 +65,12 @@ private struct SettingsForm: View {
                     PomoField(label: "Rondas", text: $vm.pomoCount)
                 }
                 Button("Guardar Pomodoro") {
-                    Task { await vm.savePomodoro() }
+                    Task {
+                        await vm.savePomodoro()
+                        // El ciclo de foco en memoria ya usa la nueva
+                        // duración (ODD 053 S2).
+                        await focus.refreshConfig()
+                    }
                 }
                 .disabled(!vm.pomoValid || vm.pomoSaving)
                 if vm.pomoSaved {
@@ -75,6 +82,9 @@ private struct SettingsForm: View {
                     Text("No se pudo guardar")
                         .font(.caption)
                         .foregroundStyle(.red)
+                }
+                Button("Empezar foco libre") {
+                    router.showFocus = true
                 }
             }
 

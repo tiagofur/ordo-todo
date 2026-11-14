@@ -7,10 +7,10 @@ import WidgetKit
 struct TodayView: View {
     @Environment(HoyViewModel.self) private var vm
     @Environment(FocusViewModel.self) private var focus
+    @Environment(HabitsViewModel.self) private var habitsVM
     @Environment(SessionStore.self) private var session
-    @State private var habitsVM: HabitsViewModel?
+    @Environment(DeepLinkRouter.self) private var router
     @State private var ritualVM: RitualViewModel?
-    @State private var showCapture = false
     /// Vencidas plegadas por defecto cuando pasan de 5 (ODD 053 S1).
     @State private var overdueExpanded = false
 
@@ -77,7 +77,7 @@ struct TodayView: View {
                             }
                         }
                     }
-                    if let habitsVM, !habitsVM.habits.isEmpty {
+                    if !habitsVM.habits.isEmpty {
                         Section("Hábitos") {
                             ForEach(habitsVM.habits) { habit in
                                 HabitRowView(
@@ -89,18 +89,25 @@ struct TodayView: View {
                         }
                     }
                     if vm.sections.isEmpty,
-                       habitsVM?.habits.isEmpty != false,
+                       habitsVM.habits.isEmpty,
                        !vm.isLoading, vm.response != nil {
                         ContentUnavailableView(
                             "Día despejado",
                             systemImage: "sun.max",
                             description: Text(
                                 "Añade tu primera tarea del día."))
+                        .overlay(alignment: .bottom) {
+                            Button("Empezar foco") {
+                                router.showFocus = true
+                            }
+                            .buttonStyle(.bordered)
+                            .padding(.bottom, 40)
+                        }
                     }
                 }
                 .refreshable {
                     await vm.load()
-                    await habitsVM?.load()
+                    await habitsVM.load()
                     await ritualVM?.load()
                     reschedule()
                 }
@@ -122,23 +129,14 @@ struct TodayView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Añadir tarea", systemImage: "plus") {
-                    showCapture = true
+                    router.openCapture(plansToday: true)
                 }
                 .accessibilityLabel("Añadir tarea")
             }
         }
-        .sheet(isPresented: $showCapture) {
-            CaptureSheet {
-                Task { await vm.load() }
-            }
-        }
         .task {
             await vm.load()
-            if habitsVM == nil {
-                let habits = HabitsViewModel(session: session)
-                habitsVM = habits
-                await habits.load()
-            }
+            await habitsVM.load()
             if ritualVM == nil {
                 let ritual = RitualViewModel(session: session)
                 ritualVM = ritual
@@ -175,7 +173,7 @@ struct TodayView: View {
     /// Reprograma hábitos + planning tras cada pull (self-heal) y guarda
     /// la foto del día para el Widget.
     private func reschedule() {
-        NotificationScheduler.reschedule(habits: habitsVM?.habits ?? [],
+        NotificationScheduler.reschedule(habits: habitsVM.habits,
                                          day: vm.response)
         let open = vm.allTasks.filter { !$0.isDone }.prefix(3).map {
             DaySnapshotTask(title: $0.title, time: $0.scheduledTime,

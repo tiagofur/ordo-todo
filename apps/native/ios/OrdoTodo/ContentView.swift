@@ -8,14 +8,14 @@ struct ContentView: View {
     @Environment(SessionStore.self) private var session
     @Environment(DeepLinkRouter.self) private var router
     @State private var hoyVM: HoyViewModel?
+    @State private var habitsVM: HabitsViewModel?
     @State private var focusVM: FocusViewModel?
-    @State private var searchText = ""
 
     var body: some View {
         @Bindable var router = router
         if !session.isSignedIn {
             AuthView()
-        } else if let vm = hoyVM, let focus = focusVM {
+        } else if let vm = hoyVM, let habits = habitsVM, let focus = focusVM {
             TabView(selection: $router.selectedTab) {
                 Tab("Hoy", systemImage: "sun.max", value: OrdoTab.hoy) {
                     NavigationStack {
@@ -46,6 +46,8 @@ struct ContentView: View {
                 }
             }
             .tabBarMinimizeBehavior(.onScrollDown)
+            .environment(vm)
+            .environment(habits)
             .environment(focus)
             .tabViewBottomAccessory {
                 if focus.isActive {
@@ -85,22 +87,22 @@ struct ContentView: View {
             .fullScreenCover(isPresented: $router.showFocus) {
                 FocusView(vm: focus)
             }
+            // Única presentación de la captura (ODD 053 S2): desde Hoy sin
+            // fecha explícita la tarea se planifica para hoy (brief 050).
             .sheet(isPresented: $router.showCapture) {
-                CaptureSheet(initialText: router.captureText ?? "") {
+                CaptureSheet(
+                    initialText: router.captureText ?? "",
+                    planForToday: router.capturePlansToday) {
                     router.showCapture = false
                     Task { await vm.load() }
                 }
-            }
-            .searchable(text: $searchText, placement: .automatic)
-            .searchSuggestions {
-                Text("Hoy").searchCompletion("hoy")
-                Text("Vencidas").searchCompletion("vencidas")
             }
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .task {
                     hoyVM = HoyViewModel(session: session)
+                    habitsVM = HabitsViewModel(session: session)
                     focusVM = FocusViewModel(session: session)
                 }
         }
