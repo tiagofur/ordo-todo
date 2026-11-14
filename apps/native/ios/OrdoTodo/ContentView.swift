@@ -38,12 +38,6 @@ struct ContentView: View {
                         SettingsView()
                     }
                 }
-                Tab("Buscar", systemImage: "magnifyingglass",
-                    value: OrdoTab.buscar) {
-                    NavigationStack {
-                        SearchTabView()
-                    }
-                }
             }
             .tabBarMinimizeBehavior(.onScrollDown)
             .environment(vm)

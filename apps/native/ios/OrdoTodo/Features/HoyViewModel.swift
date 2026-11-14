@@ -3,6 +3,9 @@ import Foundation
 /// Configuración compartida: mismo backend NestJS que Android (`/api/v1`).
 enum OrdoConfig {
     static let baseURL = URL(string: "https://api.ordotodo.app/api/v1")!
+    /// Web app: destino de los enlaces honestos ("esto se gestiona en la
+    /// web") según el brief de PRODUCT.md (ODD 053 S4).
+    static let webURL = URL(string: "https://ordotodo.app")!
 }
 
 /// Estado de Hoy (ODD 052 T2): espejo de `HoyViewModel`/`HoyUiState` de Android.

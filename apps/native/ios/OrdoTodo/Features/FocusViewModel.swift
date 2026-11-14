@@ -260,6 +260,7 @@ final class FocusViewModel {
 
     private func liveState() -> FocusAttributes.ContentState {
         FocusAttributes.ContentState(remainingSeconds: remainingSeconds,
+                                     endsAt: endsAt,
                                      phaseLabel: phaseLabel,
                                      taskTitle: taskTitle)
     }

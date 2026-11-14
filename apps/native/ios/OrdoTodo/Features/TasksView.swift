@@ -110,12 +110,6 @@ private struct TasksContent: View {
         }
         .refreshable { await vm.load() }
         .task { await vm.load() }
-        .onReceive(NotificationCenter.default.publisher(
-            for: .ordoFilterProject)) { note in
-            if let id = note.object as? String {
-                vm.filterByProject(id: id)
-            }
-        }
         .toolbar {
             if vm.projectFilter != nil {
                 ToolbarItem(placement: .cancellationAction) {

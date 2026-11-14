@@ -2,13 +2,12 @@ import Foundation
 import Observation
 
 /// Pestañas seleccionables por enlace (la `Tab(role: .search)` del sistema
-/// no es programable, igual que en T6).
+/// no es programable; ODD 053 S4: 4 tabs, la búsqueda vive dentro de Tareas).
 enum OrdoTab: Hashable {
     case hoy
     case tareas
     case habitos
     case ajustes
-    case buscar
 }
 
 /// Consume `SharedInbox` y `ordo://…` y los convierte en navegación

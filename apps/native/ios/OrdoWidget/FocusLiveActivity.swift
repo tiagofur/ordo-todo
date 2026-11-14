@@ -2,8 +2,9 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// Foco en la Isla Dinámica y la pantalla de bloqueo (ODD 052):
-/// fase + cuenta atrás + tarea. Solo lectura en esta versión.
+/// Foco en la Isla Dinámica y la pantalla de bloqueo (ODD 052 + ODD 053 S4):
+/// fase + cuenta atrás autónoma (`Text(timerInterval:)`, sigue corriendo con
+/// la app suspendida) + tarea. Solo lectura en esta versión.
 struct FocusLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: FocusAttributes.self) { context in
@@ -15,10 +16,10 @@ struct FocusLiveActivity: Widget {
                         .font(.caption)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(FocusLiveActivity.text(
-                        seconds: context.state.remainingSeconds))
+                    FocusCountdownText(state: context.state)
                         .font(.caption)
                         .monospacedDigit()
+                        .frame(width: 44, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if let title = context.state.taskTitle {
@@ -30,12 +31,26 @@ struct FocusLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: "timer")
             } compactTrailing: {
-                Text(FocusLiveActivity.text(
-                    seconds: context.state.remainingSeconds))
+                FocusCountdownText(state: context.state)
                     .monospacedDigit()
             } minimal: {
                 Image(systemName: "timer")
             }
+        }
+    }
+}
+
+/// Cuenta atrás de la Live Activity: con `endsAt` se auto-avanza sin
+/// depender de la app; en pausa (nil) muestra el número congelado.
+struct FocusCountdownText: View {
+    let state: FocusAttributes.ContentState
+
+    var body: some View {
+        if let endsAt = state.endsAt, endsAt > .now {
+            Text(timerInterval: Date.now.addingTimeInterval(-1)...endsAt,
+                 countsDown: true)
+        } else {
+            Text(FocusCountdownText.text(seconds: state.remainingSeconds))
         }
     }
 
@@ -62,7 +77,7 @@ private struct FocusLockScreen: View {
                 }
             }
             Spacer()
-            Text(FocusLiveActivity.text(seconds: state.remainingSeconds))
+            FocusCountdownText(state: state)
                 .font(.title2)
                 .monospacedDigit()
         }
