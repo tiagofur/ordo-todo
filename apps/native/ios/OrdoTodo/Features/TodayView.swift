@@ -135,6 +135,7 @@ struct TodayView: View {
             }
         }
         .task {
+            await drainWidgetToggles()
             await vm.load()
             await habitsVM.load()
             if ritualVM == nil {
@@ -148,6 +149,18 @@ struct TodayView: View {
 
     private func isCollapsible(_ section: DaySection) -> Bool {
         section.kind == .overdue && section.tasks.count > 5
+    }
+
+    /// Toggles hechos desde el Widget (ODD 054 T2): pasan a la cola offline
+    /// de la app y suben con el siguiente drenaje (offline-first).
+    private func drainWidgetToggles() async {
+        let ops = WidgetOps.takeAll()
+        guard !ops.isEmpty else { return }
+        for op in ops {
+            Outbox.shared.enqueue(.statusFlip(taskId: op.taskId,
+                                              done: op.done,
+                                              at: op.at))
+        }
     }
 
     private func visibleTasks(_ section: DaySection) -> [TodayTask] {
@@ -178,7 +191,7 @@ struct TodayView: View {
                                          tasks: vm.allTasks)
         let open = vm.allTasks.filter { !$0.isDone }.prefix(3).map {
             DaySnapshotTask(title: $0.title, time: $0.scheduledTime,
-                            done: $0.isDone)
+                            done: $0.isDone, id: $0.id)
         }
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
