@@ -55,8 +55,10 @@ private enum RitualSheet: Identifiable {
 
 private struct RitualBannerLabel: View {
     let icon: String
-    let title: String
-    let subtitle: String
+    /// `LocalizedStringKey` para que el banner localice (un `String` plano
+    /// mostraba español con la app en EN — cazado en la verificación S1).
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
     let streak: String
 
     var body: some View {
