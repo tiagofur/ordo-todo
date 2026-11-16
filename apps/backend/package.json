@@ -44,7 +44,7 @@
     "@ordo-todo/core": "*",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "@slack/web-api": "8.3.0",
+    "@slack/web-api": "8.4.0",
     "@types/compression": "^1.8.1",
     "bcrypt": "^6.0.0",
     "cache-manager": "^7.2.9",
