@@ -29,7 +29,7 @@
     "@types/uuid": "^11.0.0",
     "bundle-require": "^5.1.0",
     "cac": "^7.1.0",
-    "eslint": "^10.14.0",
+    "eslint": "^10.15.0",
     "fix-dts-default-cjs-exports": "^1.0.1",
     "jest": "^30.5.2",
     "joycon": "^3.1.1",
