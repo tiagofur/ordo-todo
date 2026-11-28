@@ -23,6 +23,13 @@ import { AuthAuditService } from '../auth/auth-audit.service';
 import { AuthEventType } from '../auth/types/auth-event.types';
 import { runWithMcpContext } from './mcp-context';
 
+/** Typed access to the SDK's untyped CallToolResult content. */
+function payloadOf(result: unknown): Record<string, any> {
+  return JSON.parse(
+    (result as { content: { text: string }[] }).content[0].text,
+  );
+}
+
 const EXPECTED_TOOLS = [
   'ordo_search',
   'ordo_workspace_list',
@@ -1193,7 +1200,7 @@ describe('McpCatalogService (against official SDK client)', () => {
         () => client.callTool({ name: 'ordo_workspace_list', arguments: {} }),
       );
 
-      const payload = JSON.parse(result.content[0].text);
+      const payload = payloadOf(result);
       expect(payload.workspaces).toEqual([
         expect.objectContaining({ id: 'ws-1', myRole: 'ADMIN' }),
         // Legacy: no member row but ownerId matches → OWNER.
@@ -1211,7 +1218,7 @@ describe('McpCatalogService (against official SDK client)', () => {
           }),
       );
 
-      const payload = JSON.parse(result.content[0].text);
+      const payload = payloadOf(result);
       expect(mockWorkspacesFull.findOne).toHaveBeenCalledWith('ws-1');
       expect(payload.myRole).toBe('MEMBER');
       expect(payload.settings).toBeUndefined();
@@ -1233,8 +1240,11 @@ describe('McpCatalogService (against official SDK client)', () => {
           }),
       );
 
-      const payload = JSON.parse(result.content[0].text);
+      const payload = payloadOf(result);
       expect(payload.myRole).toBe('ADMIN');
+      expect(payload.settings).toEqual(
+        expect.objectContaining({ defaultView: 'LIST' }),
+      );
       expect(mockWorkspacesFull.getSettings).toHaveBeenCalledWith('ws-1');
     });
 
@@ -1273,7 +1283,7 @@ describe('McpCatalogService (against official SDK client)', () => {
         { name: 'Nuevo' },
         'user-123',
       );
-      const payload = JSON.parse(result.content[0].text);
+      const payload = payloadOf(result);
       expect(payload.id).toBe('ws-9');
       expect(mockAudit.logEvent).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1305,6 +1315,28 @@ describe('McpCatalogService (against official SDK client)', () => {
       );
       expect(archive.isError).toBe(true);
       expect(mockWorkspacesFull.archive).not.toHaveBeenCalled();
+
+      const invitations = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_invitations',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+      expect(invitations.isError).toBe(true);
+      expect(mockWorkspacesFull.getInvitations).not.toHaveBeenCalled();
+
+      const memberAdd = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_member_add',
+            arguments: { workspaceId: 'ws-1', userId: 'user-9' },
+          }),
+      );
+      expect(memberAdd.isError).toBe(true);
+      expect(mockWorkspacesFull.addMember).not.toHaveBeenCalled();
     });
 
     it('denies workspace mutations without workspaces:write', async () => {
@@ -1372,7 +1404,7 @@ describe('McpCatalogService (against official SDK client)', () => {
           client.callTool({ name: 'ordo_workspace_deleted', arguments: {} }),
       );
 
-      const payload = JSON.parse(result.content[0].text);
+      const payload = payloadOf(result);
       expect(payload.workspaces[0]).toEqual(
         expect.objectContaining({ id: 'ws-dead', name: 'Muerto' }),
       );
@@ -1413,7 +1445,7 @@ describe('McpCatalogService (against official SDK client)', () => {
             arguments: { workspaceId: 'ws-1' },
           }),
       );
-      const listPayload = JSON.parse(list.content[0].text);
+      const listPayload = payloadOf(list);
       expect(listPayload.invitations[0]).toEqual(
         expect.objectContaining({ id: 'inv-1', email: 'mate@x.test' }),
       );
@@ -1454,7 +1486,7 @@ describe('McpCatalogService (against official SDK client)', () => {
         5,
         undefined,
       );
-      const payload = JSON.parse(result.content[0].text);
+      const payload = payloadOf(result);
       expect(payload.total).toBe(1);
       expect(payload.logs[0]).toEqual(
         expect.objectContaining({ action: 'WORKSPACE_CREATED' }),
@@ -1482,7 +1514,7 @@ describe('McpCatalogService (against official SDK client)', () => {
         'new@x.test',
         'MEMBER',
       );
-      const payload = JSON.parse(result.content[0].text);
+      const payload = payloadOf(result);
       expect(payload.invitationId).toBe('inv-1');
     });
   });

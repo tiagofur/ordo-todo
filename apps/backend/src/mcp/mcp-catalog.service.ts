@@ -220,9 +220,10 @@ export class McpCatalogService implements OnModuleInit {
   /**
    * Effective role of the token owner in a workspace. Workspaces
    * predating the member table have an `ownerId` without a member row —
-   * WorkspaceGuard repairs that on the fly over REST; here the fallback
-   * is granted read-only so the same user keeps the same powers on both
-   * transports.
+   * WorkspaceGuard auto-repairs that on the fly over REST (creating the
+   * OWNER row); here the owner fallback is computed without the
+   * write-side repair so the same user keeps the same effective powers
+   * on both transports.
    */
   private async effectiveWorkspaceRole(
     userId: string,
