@@ -72,7 +72,8 @@ reinicio).
 
 Crea el PAT con tu sesión contra `POST /api/v1/api-tokens`
 (`{"name": "zcode", "scopes": ["read", "tasks:write",
-"projects:write"]}`; el secreto se muestra una sola vez). Verificación:
+"projects:write", "workspaces:write"]}`; el secreto se muestra una sola
+vez). Verificación:
 tras reiniciar ZCode (Settings → MCP debe listar `ordo` como
 conectado), pedir `usa ordo_me y dime quién soy` debe devolver tu
 identidad. Revocar el PAT corta el acceso al instante.

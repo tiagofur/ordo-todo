@@ -16,7 +16,8 @@ a una **cuenta demo** y capturar pantalla de cada uno para el portal.
   (`REGISTRATION_MODE=invite-only`) y poblarla con 5-8 tareas (2
   vencidas, 2 de hoy), 3 hábitos y 1 objetivo.
 - Conectar el plugin a esa cuenta con scopes `read`, `tasks:write`,
-  `projects:write` y dejar la sesión viva durante la revisión.
+  `projects:write`, `workspaces:write` y dejar la sesión viva durante
+  la revisión.
 
 ## Casos positivos (5)
 
@@ -46,7 +47,7 @@ desconexión + reintento.
 ## Release notes (borrador para el portal)
 
 **Ordo 0.1.0 — first release.** Connect Ordo to ChatGPT to organize
-your day with your real data. 37 tools over a remote MCP server with
+your day with your real data. 53 tools over a remote MCP server with
 OAuth 2.1 (PKCE): search, tasks (create, update, complete, assign,
 delete), projects, comments, tags, notes, meetings, timers, workspaces,
 habits, objectives, day planning and identity. Two skills included:

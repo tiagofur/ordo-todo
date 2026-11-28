@@ -28,6 +28,7 @@ import { NotesService } from '../notes/notes.service';
 import { TagsService } from '../tags/tags.service';
 import { MeetingAssistantService } from '../meetings/meeting-assistant.service';
 import { PrismaService } from '../database/prisma.service';
+import { MemberRole } from '@ordo-todo/core';
 
 function text(data: unknown) {
   return {
@@ -57,6 +58,24 @@ const READ_ONLY = { annotations: { readOnlyHint: true } } as const;
 const DESTRUCTIVE = {
   annotations: { readOnlyHint: false, destructiveHint: true },
 } as const;
+
+/** Roles that may administer a workspace (mirrors the REST @Roles). */
+const WORKSPACE_ADMIN_ROLES: MemberRole[] = [
+  MemberRole.OWNER,
+  MemberRole.ADMIN,
+];
+
+/**
+ * Zod string → core enum for services typed against MemberRole (the
+ * core and Prisma enums hold the same strings but are nominal types).
+ */
+function toMemberRole(
+  role: 'ADMIN' | 'MEMBER' | 'VIEWER',
+): Exclude<MemberRole, MemberRole.OWNER> {
+  if (role === 'ADMIN') return MemberRole.ADMIN;
+  if (role === 'VIEWER') return MemberRole.VIEWER;
+  return MemberRole.MEMBER;
+}
 
 /** UTC-day boundaries for the due filters (prod runs UTC; see specs). */
 function utcDayBounds(reference = new Date()) {
@@ -139,6 +158,18 @@ export class McpCatalogService implements OnModuleInit {
     'ordo_habit_create',
     'ordo_tag_add_to_task',
     'ordo_task_assign',
+    'ordo_workspace_create',
+    'ordo_workspace_update',
+    'ordo_workspace_archive',
+    'ordo_workspace_delete',
+    'ordo_workspace_restore',
+    'ordo_workspace_member_add',
+    'ordo_workspace_member_remove',
+    'ordo_workspace_member_role',
+    'ordo_workspace_leave',
+    'ordo_workspace_invite',
+    'ordo_workspace_invitation_cancel',
+    'ordo_workspace_settings_update',
   ]);
 
   constructor(
@@ -181,7 +212,58 @@ export class McpCatalogService implements OnModuleInit {
     this.registerTagTools(server);
     this.registerMeetingTools(server);
     this.registerTeamTools(server);
-    this.logger.log('MCP catalog registered (36 domain tools)');
+    this.logger.log(
+      `MCP catalog registered (${Object.keys(MCP_TOOL_SCOPES).length} tools)`,
+    );
+  }
+
+  /**
+   * Effective role of the token owner in a workspace. Workspaces
+   * predating the member table have an `ownerId` without a member row —
+   * WorkspaceGuard repairs that on the fly over REST; here the fallback
+   * is granted read-only so the same user keeps the same powers on both
+   * transports.
+   */
+  private async effectiveWorkspaceRole(
+    userId: string,
+    workspaceId: string,
+  ): Promise<MemberRole | null> {
+    const [member, workspace] = await Promise.all([
+      this.prisma.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId } },
+        select: { role: true },
+      }),
+      this.prisma.workspace.findUnique({
+        where: { id: workspaceId },
+        select: { ownerId: true },
+      }),
+    ]);
+    return (
+      (member?.role as MemberRole | undefined) ??
+      (workspace?.ownerId === userId ? MemberRole.OWNER : null)
+    );
+  }
+
+  /**
+   * Role gate for the workspace admin surface (update, archive, members,
+   * invitations, settings, audit). The REST controller enforces these
+   * roles through WorkspaceGuard, but the service layer predates that,
+   * so the catalog is the gate on the MCP transport.
+   */
+  private async assertWorkspaceRole(
+    userId: string,
+    workspaceId: string,
+    allowed: MemberRole[],
+  ): Promise<void> {
+    const effective = await this.effectiveWorkspaceRole(userId, workspaceId);
+    if (!effective) {
+      throw new ForbiddenException('Not a member of this workspace');
+    }
+    if (!allowed.includes(effective)) {
+      throw new ForbiddenException(
+        `Requires role: ${allowed.join(' or ')} (yours: ${effective})`,
+      );
+    }
   }
 
   /**
@@ -193,13 +275,12 @@ export class McpCatalogService implements OnModuleInit {
     userId: string,
     workspaceId: string,
   ): Promise<void> {
-    const member = await this.prisma.workspaceMember.findUnique({
-      where: { workspaceId_userId: { workspaceId, userId } },
-      select: { id: true },
-    });
-    if (!member) {
-      throw new ForbiddenException('Not a member of this workspace');
-    }
+    await this.assertWorkspaceRole(userId, workspaceId, [
+      MemberRole.OWNER,
+      MemberRole.ADMIN,
+      MemberRole.MEMBER,
+      MemberRole.VIEWER,
+    ]);
   }
 
   private requireScope(tool: string, scopes: string[]): void {
@@ -308,28 +389,409 @@ export class McpCatalogService implements OnModuleInit {
     );
   }
 
+  /**
+   * Workspace tools. Delegates to WorkspacesService — the same contract
+   * as the REST controller — but the admin role checks that REST gets
+   * from WorkspaceGuard live here (assertWorkspaceRole), because the
+   * service layer predates per-role guards.
+   */
   private registerWorkspaceTools(server: McpServer): void {
     server.registerTool(
       'ordo_workspace_list',
       {
         title: 'List workspaces',
         description:
-          'List my workspaces (id, name, slug, tier, member count). Call this before creating projects or disambiguating same-named projects.',
+          'List my workspaces (id, name, slug, tier, member count, my role). Call this FIRST: its ids feed ordo_project_create, ordo_task_list and every other ordo_workspace_* tool.',
         ...READ_ONLY,
         inputSchema: z.object({}).shape,
       },
       async () =>
         this.guarded('ordo_workspace_list', async (userId) => {
           const workspaces = await this.workspacesService.findAll(userId);
+          // One round-trip for every membership; the ownerId fallback
+          // covers legacy workspaces without a member row.
+          const memberships = await this.prisma.workspaceMember.findMany({
+            where: { userId },
+            select: { workspaceId: true, role: true },
+          });
+          const roleByWorkspace = new Map<string, MemberRole>(
+            memberships.map((membership) => [
+              membership.workspaceId,
+              membership.role as MemberRole,
+            ]),
+          );
           return {
             workspaces: workspaces.map((workspace) => ({
               id: workspace.id,
               name: workspace.name,
               slug: workspace.slug,
+              description: workspace.description ?? null,
               tier: workspace.tier,
               isArchived: workspace.isArchived,
               memberCount: workspace.stats?.memberCount ?? 1,
+              myRole:
+                roleByWorkspace.get(String(workspace.id)) ??
+                (workspace.ownerId === userId ? MemberRole.OWNER : null),
             })),
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_get',
+      {
+        title: 'Get workspace',
+        description:
+          'Get one workspace by id with its stats and my role in it (settings included for OWNER/ADMIN). Use ordo_workspace_list to find ids.',
+        ...READ_ONLY,
+        inputSchema: z.object({ workspaceId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_get', async (userId) => {
+          const role = await this.effectiveWorkspaceRole(
+            userId,
+            args.workspaceId,
+          );
+          if (!role) {
+            throw new ForbiddenException('Not a member of this workspace');
+          }
+          const workspace = await this.workspacesService.findOne(
+            args.workspaceId,
+          );
+          const isAdmin =
+            role === MemberRole.OWNER || role === MemberRole.ADMIN;
+          return {
+            id: args.workspaceId,
+            name: workspace.name,
+            slug: workspace.slug,
+            description: workspace.description ?? null,
+            tier: workspace.tier,
+            color: workspace.color,
+            icon: workspace.icon ?? null,
+            ownerId: workspace.ownerId ?? null,
+            isArchived: workspace.isArchived,
+            myRole: role,
+            stats: workspace.stats ?? null,
+            ...(isAdmin
+              ? {
+                  settings: await this.workspacesService.getSettings(
+                    args.workspaceId,
+                  ),
+                }
+              : {}),
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_create',
+      {
+        title: 'Create workspace',
+        description:
+          'Create a workspace I will own (slug is generated from the name; plan limits apply). Then use ordo_project_create with its id.',
+        inputSchema: z.object({
+          name: z.string().min(1),
+          description: z.string().optional(),
+          color: z.string().optional().describe('Hex color, e.g. #7C3AED'),
+          icon: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_create', async (userId) => {
+          const workspace = await this.workspacesService.create(
+            {
+              name: args.name,
+              ...(args.description !== undefined && {
+                description: args.description,
+              }),
+              ...(args.color !== undefined && { color: args.color }),
+              ...(args.icon !== undefined && { icon: args.icon }),
+            },
+            userId,
+          );
+          return {
+            id: workspace.id,
+            name: workspace.name,
+            slug: workspace.slug,
+            description: workspace.description ?? null,
+            tier: workspace.tier,
+            color: workspace.color,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_update',
+      {
+        title: 'Update workspace',
+        description:
+          'Update a workspace name/description/color/icon. Requires OWNER or ADMIN.',
+        inputSchema: z.object({
+          workspaceId: z.string().min(1),
+          name: z.string().min(1).optional(),
+          description: z.string().optional(),
+          color: z.string().optional().describe('Hex color, e.g. #7C3AED'),
+          icon: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_update', async (userId) => {
+          await this.assertWorkspaceRole(
+            userId,
+            args.workspaceId,
+            WORKSPACE_ADMIN_ROLES,
+          );
+          const workspace = await this.workspacesService.update(
+            args.workspaceId,
+            {
+              ...(args.name !== undefined && { name: args.name }),
+              ...(args.description !== undefined && {
+                description: args.description,
+              }),
+              ...(args.color !== undefined && { color: args.color }),
+              ...(args.icon !== undefined && { icon: args.icon }),
+            },
+          );
+          return {
+            id: args.workspaceId,
+            name: workspace.name,
+            slug: workspace.slug,
+            description: workspace.description ?? null,
+            color: workspace.color,
+            icon: workspace.icon ?? null,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_archive',
+      {
+        title: 'Archive workspace',
+        description:
+          'Archive a workspace (hidden from the daily flow, not deleted). Requires OWNER.',
+        ...DESTRUCTIVE,
+        inputSchema: z.object({ workspaceId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_archive', async (userId) => {
+          await this.assertWorkspaceRole(userId, args.workspaceId, [
+            MemberRole.OWNER,
+          ]);
+          const workspace = await this.workspacesService.archive(
+            args.workspaceId,
+            userId,
+          );
+          return {
+            id: args.workspaceId,
+            name: workspace.name,
+            isArchived: workspace.isArchived,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_delete',
+      {
+        title: 'Delete workspace',
+        description:
+          'Soft-delete a workspace (recoverable with ordo_workspace_restore; permanent deletion is only available in the web UI). Requires OWNER.',
+        ...DESTRUCTIVE,
+        inputSchema: z.object({ workspaceId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_delete', async (userId) => {
+          await this.assertWorkspaceRole(userId, args.workspaceId, [
+            MemberRole.OWNER,
+          ]);
+          await this.workspacesService.remove(args.workspaceId, userId);
+          return { success: true, workspaceId: args.workspaceId };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_restore',
+      {
+        title: 'Restore workspace',
+        description:
+          'Restore a soft-deleted workspace. Requires OWNER. Use ordo_workspace_deleted to find candidates.',
+        inputSchema: z.object({ workspaceId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_restore', async (userId) => {
+          await this.assertWorkspaceRole(userId, args.workspaceId, [
+            MemberRole.OWNER,
+          ]);
+          await this.workspacesService.restore(args.workspaceId, userId);
+          return { success: true, workspaceId: args.workspaceId };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_deleted',
+      {
+        title: 'List deleted workspaces',
+        description:
+          'List my soft-deleted workspaces (the trash) with their deletion dates.',
+        ...READ_ONLY,
+        inputSchema: z.object({}).shape,
+      },
+      async () =>
+        this.guarded('ordo_workspace_deleted', async (userId) => {
+          const workspaces = await this.workspacesService.getDeleted(userId);
+          return {
+            workspaces: workspaces.map((workspace) => ({
+              id: workspace.id,
+              name: workspace.name,
+              slug: workspace.slug,
+              deletedAt: workspace.deletedAt,
+            })),
+            totalCount: workspaces.length,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_settings_update',
+      {
+        title: 'Update workspace settings',
+        description:
+          'Update workspace defaults: view, due time, timezone, locale. Requires OWNER or ADMIN.',
+        inputSchema: z.object({
+          workspaceId: z.string().min(1),
+          defaultView: z
+            .enum(['LIST', 'KANBAN', 'CALENDAR', 'TIMELINE', 'FOCUS'])
+            .optional(),
+          defaultDueTime: z
+            .number()
+            .int()
+            .min(0)
+            .max(1439)
+            .optional()
+            .describe('Minutes from day start, e.g. 540 for 09:00'),
+          timezone: z
+            .string()
+            .optional()
+            .describe('IANA name, e.g. Europe/Madrid'),
+          locale: z.string().optional().describe('e.g. en, es, pt-BR'),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_settings_update', async (userId) => {
+          await this.assertWorkspaceRole(
+            userId,
+            args.workspaceId,
+            WORKSPACE_ADMIN_ROLES,
+          );
+          const settings = await this.workspacesService.updateSettings(
+            args.workspaceId,
+            {
+              ...(args.defaultView !== undefined && {
+                defaultView: args.defaultView,
+              }),
+              ...(args.defaultDueTime !== undefined && {
+                defaultDueTime: args.defaultDueTime,
+              }),
+              ...(args.timezone !== undefined && { timezone: args.timezone }),
+              ...(args.locale !== undefined && { locale: args.locale }),
+            },
+          );
+          return { workspaceId: args.workspaceId, settings };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_invitations',
+      {
+        title: 'List workspace invitations',
+        description:
+          'List the invitations of a workspace with their status (PENDING/ACCEPTED/EXPIRED/CANCELLED). Requires OWNER or ADMIN.',
+        ...READ_ONLY,
+        inputSchema: z.object({ workspaceId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_invitations', async (userId) => {
+          await this.assertWorkspaceRole(
+            userId,
+            args.workspaceId,
+            WORKSPACE_ADMIN_ROLES,
+          );
+          const invitations = await this.workspacesService.getInvitations(
+            args.workspaceId,
+          );
+          return {
+            invitations: invitations.map((invitation) => ({
+              id: invitation.id,
+              email: invitation.email,
+              role: invitation.role,
+              status: invitation.status,
+              expiresAt: invitation.expiresAt,
+            })),
+            totalCount: invitations.length,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_invitation_cancel',
+      {
+        title: 'Cancel workspace invitation',
+        description:
+          'Cancel a PENDING invitation so its link stops working. Requires OWNER or ADMIN.',
+        inputSchema: z.object({
+          workspaceId: z.string().min(1),
+          invitationId: z.string().min(1),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_invitation_cancel', async (userId) => {
+          await this.assertWorkspaceRole(
+            userId,
+            args.workspaceId,
+            WORKSPACE_ADMIN_ROLES,
+          );
+          await this.workspacesService.cancelInvitation(
+            args.workspaceId,
+            userId,
+            args.invitationId,
+          );
+          return { success: true, invitationId: args.invitationId };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_audit',
+      {
+        title: 'Workspace audit log',
+        description:
+          'Recent audit trail of a workspace (member/invitation/settings changes). Requires OWNER or ADMIN.',
+        ...READ_ONLY,
+        inputSchema: z.object({
+          workspaceId: z.string().min(1),
+          limit: z.number().int().min(1).max(100).optional(),
+          offset: z.number().int().min(0).optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_audit', async (userId) => {
+          await this.assertWorkspaceRole(
+            userId,
+            args.workspaceId,
+            WORKSPACE_ADMIN_ROLES,
+          );
+          const { logs, total } = await this.workspacesService.getAuditLogs(
+            args.workspaceId,
+            args.limit,
+            args.offset,
+          );
+          return {
+            logs: logs.map((log) => ({
+              id: log.id,
+              action: log.action,
+              actorId: log.actorId ?? null,
+              payload: log.payload ?? null,
+              createdAt: log.createdAt,
+            })),
+            total,
           };
         }),
     );
@@ -1135,6 +1597,144 @@ export class McpCatalogService implements OnModuleInit {
               role: member.role,
             })),
           };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_invite',
+      {
+        title: 'Invite workspace member',
+        description:
+          'Invite someone by email to a workspace (sends the invitation email; 7-day expiry). Requires OWNER or ADMIN. Use ordo_workspace_invitations to list and ordo_workspace_invitation_cancel to revoke.',
+        inputSchema: z.object({
+          workspaceId: z.string().min(1),
+          email: z.string().email(),
+          role: z.enum(['ADMIN', 'MEMBER', 'VIEWER']).optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_invite', async (userId) => {
+          await this.assertWorkspaceRole(
+            userId,
+            args.workspaceId,
+            WORKSPACE_ADMIN_ROLES,
+          );
+          const role = toMemberRole(args.role ?? 'MEMBER');
+          const result = await this.workspacesService.inviteMember(
+            args.workspaceId,
+            userId,
+            args.email,
+            role,
+          );
+          return {
+            invitationId: result.invitationId,
+            email: args.email,
+            role,
+            message: result.message,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_member_add',
+      {
+        title: 'Add workspace member',
+        description:
+          'Directly add an existing Ordo user (by userId) to a workspace without an invitation; idempotent. Requires OWNER or ADMIN. Use ordo_workspace_members of another workspace I administer to find their userId.',
+        inputSchema: z.object({
+          workspaceId: z.string().min(1),
+          userId: z.string().min(1),
+          role: z.enum(['ADMIN', 'MEMBER', 'VIEWER']).optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_member_add', async (userId) => {
+          await this.assertWorkspaceRole(
+            userId,
+            args.workspaceId,
+            WORKSPACE_ADMIN_ROLES,
+          );
+          const member = await this.workspacesService.addMember(
+            args.workspaceId,
+            {
+              userId: args.userId,
+              role: args.role ?? 'MEMBER',
+            },
+          );
+          return { userId: member.userId, role: member.role };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_member_remove',
+      {
+        title: 'Remove workspace member',
+        description:
+          'Remove a member from a workspace (the owner cannot be removed). Requires OWNER or ADMIN.',
+        ...DESTRUCTIVE,
+        inputSchema: z.object({
+          workspaceId: z.string().min(1),
+          userId: z.string().min(1),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_member_remove', async (userId) => {
+          await this.assertWorkspaceRole(
+            userId,
+            args.workspaceId,
+            WORKSPACE_ADMIN_ROLES,
+          );
+          await this.workspacesService.removeMember(
+            args.workspaceId,
+            args.userId,
+          );
+          return { success: true, userId: args.userId };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_member_role',
+      {
+        title: 'Change member role',
+        description:
+          "Change a workspace member's role (ADMIN/MEMBER/VIEWER; OWNER cannot be granted and rules forbid self-changes and touching the owner). Requires OWNER or ADMIN.",
+        inputSchema: z.object({
+          workspaceId: z.string().min(1),
+          userId: z.string().min(1),
+          role: z.enum(['ADMIN', 'MEMBER', 'VIEWER']),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_member_role', async (userId) => {
+          await this.assertWorkspaceRole(
+            userId,
+            args.workspaceId,
+            WORKSPACE_ADMIN_ROLES,
+          );
+          await this.workspacesService.changeMemberRole(
+            args.workspaceId,
+            userId,
+            args.userId,
+            args.role,
+          );
+          return { userId: args.userId, role: args.role };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workspace_leave',
+      {
+        title: 'Leave workspace',
+        description:
+          'Leave a workspace I belong to (the owner cannot leave until ownership transfer exists).',
+        ...DESTRUCTIVE,
+        inputSchema: z.object({ workspaceId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workspace_leave', async (userId) => {
+          await this.assertWorkspaceMember(userId, args.workspaceId);
+          await this.workspacesService.leaveWorkspace(args.workspaceId, userId);
+          return { success: true, workspaceId: args.workspaceId };
         }),
     );
 

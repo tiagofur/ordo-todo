@@ -754,15 +754,7 @@
       "anytime": "Qualquer hora"
     },
     "daysOfWeek": {
-      "short": [
-        "D",
-        "S",
-        "T",
-        "Q",
-        "Q",
-        "S",
-        "S"
-      ],
+      "short": ["D", "S", "T", "Q", "Q", "S", "S"],
       "long": [
         "Domingo",
         "Segunda",
@@ -3090,6 +3082,7 @@
       "read": "Ler suas tarefas, projetos e notas",
       "tasksWrite": "Criar e editar tarefas",
       "projectsWrite": "Criar e editar projetos",
+      "workspacesWrite": "Criar e gerenciar workspaces, membros e convites",
       "adminWebhooks": "Gerenciar webhooks",
       "unknown": "Permissão adicional: {scope}"
     },

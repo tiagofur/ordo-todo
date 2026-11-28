@@ -122,18 +122,38 @@ WWW-Authenticate: Bearer error="insufficient_scope",
 ```
 
 Available scopes: `read`, `tasks:write`, `projects:write`,
-`admin:webhooks` (same vocabulary as PATs and OAuth).
+`workspaces:write`, `admin:webhooks` (same vocabulary as PATs and
+OAuth). `workspaces:write` gates the workspace lifecycle and
+membership tools. PAT users just add it to a token. OAuth clients
+granted before it existed re-consent on the next connect — but note
+DCR idempotency: a registered client requesting a scope its stored
+registration lacks is rejected (`invalid_client_metadata`), so first
+widen the stored registration in the DB
+(`UPDATE "OAuthClient" SET scopes = scopes || 'workspaces:write'
+WHERE "clientId" = '…'`) or delete the row and let the host
+re-register.
 
 ## Tool catalog
 
-37 tools. Reads need `read`; mutations need the write scope shown.
+53 tools. Reads need `read`; mutations need the write scope shown.
 All tools scope operations to the token owner (see Permissions).
 
 | Tool | Scope | Arguments | Does |
 | ---- | ----- | --------- | ---- |
 | `ordo_ping` | `read` | — | Health check → `{ok: true}` |
 | `ordo_search` | `read` | `query`*, `limit?` (1–50) | Semantic search across tasks, projects, habits |
-| `ordo_workspace_list` | `read` | — | List my workspaces (id, name, slug, tier, member count) |
+| `ordo_workspace_list` | `read` | — | List my workspaces (id, name, slug, description, tier, member count, myRole). Call this first: its ids feed the project/task/workspace tools |
+| `ordo_workspace_get` | `read` | `workspaceId`* | One workspace with stats and myRole (settings included for OWNER/ADMIN) |
+| `ordo_workspace_create` | `workspaces:write` | `name`*, `description?`, `color?`, `icon?` | Create a workspace owned by the caller (slug auto-generated, plan limits apply) |
+| `ordo_workspace_update` | `workspaces:write` | `workspaceId`*, `name?`, `description?`, `color?`, `icon?` | Update a workspace (OWNER/ADMIN) |
+| `ordo_workspace_archive` | `workspaces:write` | `workspaceId`* | Archive a workspace (OWNER; destructive) |
+| `ordo_workspace_delete` | `workspaces:write` | `workspaceId`* | Soft-delete a workspace, recoverable via restore (OWNER; destructive) |
+| `ordo_workspace_restore` | `workspaces:write` | `workspaceId`* | Restore a soft-deleted workspace (OWNER) |
+| `ordo_workspace_deleted` | `read` | — | List my soft-deleted workspaces (the trash) |
+| `ordo_workspace_settings_update` | `workspaces:write` | `workspaceId`*, `defaultView?`, `defaultDueTime?`, `timezone?`, `locale?` | Update workspace defaults (OWNER/ADMIN) |
+| `ordo_workspace_invitations` | `read` | `workspaceId`* | List workspace invitations with status (OWNER/ADMIN) |
+| `ordo_workspace_invitation_cancel` | `workspaces:write` | `workspaceId`*, `invitationId`* | Cancel a PENDING invitation (OWNER/ADMIN) |
+| `ordo_workspace_audit` | `read` | `workspaceId`*, `limit?`, `offset?` | Workspace audit trail (OWNER/ADMIN) |
 | `ordo_task_list` | `read` | `projectId?`, `workspaceId?`, `due?` (today/overdue/week), `status?`, `priority?`, `assignedToMe?`, `includeCompleted?` | List my tasks with project/workspace names (completed hidden unless `includeCompleted`) |
 | `ordo_task_create` | `tasks:write` | `title`*, `projectId`*, `description?`, `priority?`, `dueDate?` (ISO) | Create a task (owner forced to caller) |
 | `ordo_task_get` | `read` | `id`* | Get a task by id |
@@ -166,6 +186,11 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_meeting_list` | `read` | `projectId?`, `limit?` (1–50) | My recent meetings, newest first (lean records: no transcripts) |
 | `ordo_comment_list` | `read` | `taskId`* | Comments of a task (task access required) |
 | `ordo_workspace_members` | `read` | `workspaceId`* | Members of a workspace I belong to (userId, name, role) |
+| `ordo_workspace_invite` | `workspaces:write` | `workspaceId`*, `email`*, `role?` (ADMIN/MEMBER/VIEWER) | Invite by email (sends the invitation email; OWNER/ADMIN) |
+| `ordo_workspace_member_add` | `workspaces:write` | `workspaceId`*, `userId`*, `role?` | Directly add an existing user, idempotent (OWNER/ADMIN) |
+| `ordo_workspace_member_remove` | `workspaces:write` | `workspaceId`*, `userId`* | Remove a member, owner protected (OWNER/ADMIN; destructive) |
+| `ordo_workspace_member_role` | `workspaces:write` | `workspaceId`*, `userId`*, `role`* (ADMIN/MEMBER/VIEWER) | Change a member's role; domain rules forbid self/owner changes (OWNER/ADMIN) |
+| `ordo_workspace_leave` | `workspaces:write` | `workspaceId`* | Leave a workspace I belong to (owner cannot leave; destructive) |
 | `ordo_task_assign` | `tasks:write` | `taskId`*, `assigneeId`* (member userId or null to clear) | Assign a task I own to a workspace member |
 | `ordo_day_plan_apply` | `tasks:write` | `proposalId`* | Apply a day-plan proposal onto my tasks |
 

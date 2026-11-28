@@ -2,7 +2,8 @@
  * Scope required by each MCP tool.
  *
  * Reads need `read`; task mutations need `tasks:write`; project
- * mutations need `projects:write`. Habit/objective tools follow the
+ * mutations need `projects:write`; workspace lifecycle and membership
+ * mutations need `workspaces:write`. Habit/objective tools follow the
  * same read/write split on the `tasks:write` scope (personal
  * productivity data travels with tasks until dedicated scopes exist).
  */
@@ -44,4 +45,20 @@ export const MCP_TOOL_SCOPES: Record<string, string> = {
   ordo_comment_list: 'read',
   ordo_workspace_members: 'read',
   ordo_task_assign: 'tasks:write',
+  ordo_workspace_get: 'read',
+  ordo_workspace_invitations: 'read',
+  ordo_workspace_deleted: 'read',
+  ordo_workspace_audit: 'read',
+  ordo_workspace_create: 'workspaces:write',
+  ordo_workspace_update: 'workspaces:write',
+  ordo_workspace_archive: 'workspaces:write',
+  ordo_workspace_delete: 'workspaces:write',
+  ordo_workspace_restore: 'workspaces:write',
+  ordo_workspace_member_add: 'workspaces:write',
+  ordo_workspace_member_remove: 'workspaces:write',
+  ordo_workspace_member_role: 'workspaces:write',
+  ordo_workspace_leave: 'workspaces:write',
+  ordo_workspace_invite: 'workspaces:write',
+  ordo_workspace_invitation_cancel: 'workspaces:write',
+  ordo_workspace_settings_update: 'workspaces:write',
 };

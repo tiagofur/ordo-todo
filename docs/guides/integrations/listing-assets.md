@@ -20,8 +20,8 @@ support email, and the review material in
 | Auth              | OAuth 2.1 (code + S256 PKCE) + PAT (`ordo_pat_...`)                                                                                                                                                                                                 |
 | Resource metadata | `https://api.ordotodo.app/.well-known/oauth-protected-resource` (RFC 9728)                                                                                                                                                                          |
 | AS metadata       | `https://api.ordotodo.app/.well-known/oauth-authorization-server` (RFC 8414)                                                                                                                                                                        |
-| Scopes            | `read`, `tasks:write`, `projects:write`, `admin:webhooks`                                                                                                                                                                                           |
-| Tools exposed     | 37 (`ordo_me`, `ordo_ping`, `ordo_search`; tasks ×7 — list/create/get/update/complete/delete/assign; comments ×2; projects ×4; habits ×4; `ordo_objective_progress`; day plan ×2; tags ×3; notes ×3; `ordo_meeting_list`; timers ×5; workspaces ×2) |
+| Scopes            | `read`, `tasks:write`, `projects:write`, `workspaces:write`, `admin:webhooks`                                                                                                                                                                       |
+| Tools exposed     | 53 (`ordo_me`, `ordo_ping`, `ordo_search`; tasks ×7 — list/create/get/update/complete/delete/assign; comments ×2; projects ×4; habits ×4; `ordo_objective_progress`; day plan ×2; tags ×3; notes ×3; `ordo_meeting_list`; timers ×5; workspaces ×18 — full lifecycle incl. members, invitations, settings and audit) |
 | Privacy           | Agent sees only what the token owner can; no training on user data; disconnect cuts token renewal immediately (live access tokens expire within 1 h)                                                                                                |
 | Docs              | `https://ordotodo.app/guide/connect` (+ per-client guides)                                                                                                                                                                                          |
 | Support           | `support@[business-domain]` — NOT VERIFIED; business must provide the real address before publishing                                                                                                                                                |
@@ -30,9 +30,9 @@ support email, and the review material in
 
 - **Name**: Ordo
 - **Tagline**: Your tasks, projects and habits — organized by chat.
-- **Description (long)**: Connect Ordo to ChatGPT to organize your day, create tasks and review progress without leaving the conversation. Ordo exposes 37 tools over a remote MCP server with OAuth: tasks, projects, comments, tags, notes, meetings, timers, workspaces, habits, objectives, day planning and identity. You approve once in the browser; ChatGPT then acts with exactly your permissions. Disconnect anytime from Ordo settings.
+- **Description (long)**: Connect Ordo to ChatGPT to organize your day, create tasks and review progress without leaving the conversation. Ordo exposes 53 tools over a remote MCP server with OAuth: tasks, projects, comments, tags, notes, meetings, timers, workspaces (including members and invitations), habits, objectives, day planning and identity. You approve once in the browser; ChatGPT then acts with exactly your permissions. Disconnect anytime from Ordo settings.
 - **Category**: Productivity
-- **Scopes requested**: `read`, `tasks:write`, `projects:write` (+ why: read your work / create-update tasks / manage projects).
+- **Scopes requested**: `read`, `tasks:write`, `projects:write`, `workspaces:write` (+ why: read your work / create-update tasks / manage projects / manage workspaces, members and invitations).
 - **Privacy URL**: `https://ordotodo.app/privacy` (exists, verified 2026-10-29)
 - **Terms URL**: `https://ordotodo.app/terms` (exists, verified 2026-10-29)
 - **Setup guide link**: `https://ordotodo.app/guide/connect/chatgpt`
