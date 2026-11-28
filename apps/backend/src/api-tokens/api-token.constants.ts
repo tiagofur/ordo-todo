@@ -4,6 +4,7 @@ export const API_TOKEN_SCOPES = [
   'read',
   'tasks:write',
   'projects:write',
+  'workspaces:write',
   'admin:webhooks',
 ] as const;
 

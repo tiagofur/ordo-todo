@@ -11,6 +11,7 @@ import { motion } from "framer-motion";
 import {
   AlertTriangle,
   Bot,
+  Building2,
   CheckSquare,
   Eye,
   FolderKanban,
@@ -68,6 +69,7 @@ const SCOPE_META: Record<string, { key: string; Icon: LucideIcon }> = {
   read: { key: "read", Icon: Eye },
   "tasks:write": { key: "tasksWrite", Icon: Pencil },
   "projects:write": { key: "projectsWrite", Icon: FolderKanban },
+  "workspaces:write": { key: "workspacesWrite", Icon: Building2 },
   "admin:webhooks": { key: "adminWebhooks", Icon: Webhook },
 };
 
@@ -140,7 +142,11 @@ function ConnectAuthorize() {
   if (invalid || !loginNext) {
     return (
       <ConnectShell>
-        <ErrorState title={t("error.title")} body={t("error.body")} cta={t("error.openApp")} />
+        <ErrorState
+          title={t("error.title")}
+          body={t("error.body")}
+          cta={t("error.openApp")}
+        />
       </ConnectShell>
     );
   }
@@ -166,7 +172,11 @@ function ConnectAuthorize() {
   if (clientInfo.isError || clientInfo.data.grantedScopes === null) {
     return (
       <ConnectShell>
-        <ErrorState title={t("error.title")} body={t("error.body")} cta={t("error.openApp")} />
+        <ErrorState
+          title={t("error.title")}
+          body={t("error.body")}
+          cta={t("error.openApp")}
+        />
       </ConnectShell>
     );
   }
@@ -174,7 +184,10 @@ function ConnectAuthorize() {
   const appName = clientInfo.data.clientName.trim() || t("fallbackApp");
   const scopes = clientInfo.data.grantedScopes;
   const accountLabel = user.email || user.name || "";
-  const initial = (user.name || user.email || "?").trim().charAt(0).toUpperCase();
+  const initial = (user.name || user.email || "?")
+    .trim()
+    .charAt(0)
+    .toUpperCase();
 
   // Each decision posts its own top-level form, with the decision in the
   // ACTION query (?decision=…) so it survives any submit path — the tab

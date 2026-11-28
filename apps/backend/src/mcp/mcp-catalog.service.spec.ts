@@ -19,7 +19,16 @@ import { NotesService } from '../notes/notes.service';
 import { TagsService } from '../tags/tags.service';
 import { MeetingAssistantService } from '../meetings/meeting-assistant.service';
 import { PrismaService } from '../database/prisma.service';
+import { AuthAuditService } from '../auth/auth-audit.service';
+import { AuthEventType } from '../auth/types/auth-event.types';
 import { runWithMcpContext } from './mcp-context';
+
+/** Typed access to the SDK's untyped CallToolResult content. */
+function payloadOf(result: unknown): Record<string, any> {
+  return JSON.parse(
+    (result as { content: { text: string }[] }).content[0].text,
+  );
+}
 
 const EXPECTED_TOOLS = [
   'ordo_search',
@@ -59,6 +68,22 @@ const EXPECTED_TOOLS = [
   'ordo_comment_list',
   'ordo_workspace_members',
   'ordo_task_assign',
+  'ordo_workspace_get',
+  'ordo_workspace_invitations',
+  'ordo_workspace_deleted',
+  'ordo_workspace_audit',
+  'ordo_workspace_create',
+  'ordo_workspace_update',
+  'ordo_workspace_archive',
+  'ordo_workspace_delete',
+  'ordo_workspace_restore',
+  'ordo_workspace_member_add',
+  'ordo_workspace_member_remove',
+  'ordo_workspace_member_role',
+  'ordo_workspace_leave',
+  'ordo_workspace_invite',
+  'ordo_workspace_invitation_cancel',
+  'ordo_workspace_settings_update',
 ];
 
 describe('McpCatalogService (against official SDK client)', () => {
@@ -143,9 +168,15 @@ describe('McpCatalogService (against official SDK client)', () => {
   };
   const mockPrisma = {
     user: { findUnique: jest.fn() },
-    workspaceMember: { findUnique: jest.fn().mockResolvedValue({ id: 'm-1' }) },
+    // role: 'MEMBER' satisfies the membership gates (notes/tags/members)
+    // while denying admin-only workspace tools unless a test overrides it.
+    workspaceMember: {
+      findUnique: jest.fn().mockResolvedValue({ id: 'm-1', role: 'MEMBER' }),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     workspace: { findUnique: jest.fn().mockResolvedValue(null) },
   };
+  const mockAudit = { logEvent: jest.fn() };
   const mockNotes = {
     findAll: jest.fn().mockResolvedValue({ data: [], meta: { total: 0 } }),
     findOne: jest.fn().mockResolvedValue({ id: 'note-1' }),
@@ -172,6 +203,87 @@ describe('McpCatalogService (against official SDK client)', () => {
         user: { id: 'user-9', name: 'Mate', email: 'm@x.test' },
       },
     ]),
+    findOne: jest.fn().mockResolvedValue({
+      name: 'Creapolis',
+      slug: 'creapolis',
+      description: 'Team hub',
+      tier: 'FREE',
+      color: '#2563EB',
+      icon: null,
+      ownerId: 'user-123',
+      isArchived: false,
+      stats: { memberCount: 3, projectCount: 2 },
+    }),
+    create: jest.fn().mockResolvedValue({
+      id: 'ws-9',
+      name: 'Nuevo',
+      slug: 'nuevo',
+      description: null,
+      tier: 'FREE',
+      color: '#2563EB',
+    }),
+    update: jest.fn().mockResolvedValue({
+      name: 'Renombrado',
+      slug: 'renombrado',
+      description: null,
+      color: '#7C3AED',
+      icon: null,
+    }),
+    remove: jest.fn().mockResolvedValue({ success: true }),
+    restore: jest.fn().mockResolvedValue({ success: true }),
+    archive: jest.fn().mockResolvedValue({
+      name: 'Creapolis',
+      isArchived: true,
+    }),
+    getDeleted: jest.fn().mockResolvedValue([
+      {
+        id: 'ws-dead',
+        name: 'Muerto',
+        slug: 'muerto',
+        deletedAt: new Date('2026-11-20T10:00:00.000Z'),
+      },
+    ]),
+    addMember: jest
+      .fn()
+      .mockResolvedValue({ userId: 'user-9', role: 'MEMBER' }),
+    removeMember: jest.fn().mockResolvedValue({ success: true }),
+    changeMemberRole: jest.fn().mockResolvedValue({ success: true }),
+    leaveWorkspace: jest.fn().mockResolvedValue({ success: true }),
+    inviteMember: jest.fn().mockResolvedValue({
+      success: true,
+      message: 'Invitation created',
+      invitationId: 'inv-1',
+    }),
+    cancelInvitation: jest.fn().mockResolvedValue({ success: true }),
+    getInvitations: jest.fn().mockResolvedValue([
+      {
+        id: 'inv-1',
+        email: 'mate@x.test',
+        role: 'MEMBER',
+        status: 'PENDING',
+        expiresAt: new Date('2026-12-01T10:00:00.000Z'),
+      },
+    ]),
+    getSettings: jest.fn().mockResolvedValue({
+      defaultView: 'LIST',
+      timezone: 'Europe/Madrid',
+    }),
+    updateSettings: jest.fn().mockResolvedValue({
+      defaultView: 'KANBAN',
+      timezone: 'Europe/Madrid',
+    }),
+    getAuditLogs: jest.fn().mockResolvedValue({
+      logs: [
+        {
+          id: 'log-1',
+          action: 'WORKSPACE_CREATED',
+          actorId: 'user-123',
+          payload: { name: 'Creapolis' },
+          createdAt: new Date('2026-11-20T10:00:00.000Z'),
+        },
+      ],
+      total: 1,
+    }),
   };
   const mockTimers = {
     start: jest.fn().mockResolvedValue({ id: 'session-1', taskId: 'task-1' }),
@@ -198,6 +310,7 @@ describe('McpCatalogService (against official SDK client)', () => {
         { provide: TagsService, useValue: mockTags },
         { provide: MeetingAssistantService, useValue: mockMeetings },
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: AuthAuditService, useValue: mockAudit },
         {
           provide: TasksService,
           useValue: mockTasksService,
@@ -424,6 +537,18 @@ describe('McpCatalogService (against official SDK client)', () => {
     expect(byName.get('ordo_workspace_list')?.annotations).toMatchObject({
       readOnlyHint: true,
     });
+    expect(byName.get('ordo_workspace_get')?.annotations).toMatchObject({
+      readOnlyHint: true,
+    });
+    expect(byName.get('ordo_workspace_delete')?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+    });
+    expect(byName.get('ordo_workspace_leave')?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+    });
+    expect(byName.get('ordo_workspace_create')?.annotations).toBeUndefined();
     expect(byName.get('ordo_task_delete')?.annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
@@ -563,7 +688,10 @@ describe('McpCatalogService (against official SDK client)', () => {
   // security gate for services that predate user checks.
   describe('domain tools (block D)', () => {
     beforeEach(() => {
-      mockPrisma.workspaceMember.findUnique.mockResolvedValue({ id: 'm-1' });
+      mockPrisma.workspaceMember.findUnique.mockResolvedValue({
+        id: 'm-1',
+        role: 'MEMBER',
+      });
     });
 
     it('refuses note listing for non-members of the workspace', async () => {
@@ -799,7 +927,10 @@ describe('McpCatalogService (against official SDK client)', () => {
 
   describe('team tools (block E)', () => {
     beforeEach(() => {
-      mockPrisma.workspaceMember.findUnique.mockResolvedValue({ id: 'm-1' });
+      mockPrisma.workspaceMember.findUnique.mockResolvedValue({
+        id: 'm-1',
+        role: 'MEMBER',
+      });
     });
 
     it('lists workspace members without emails for callers inside the workspace', async () => {
@@ -868,6 +999,7 @@ describe('McpCatalogService (against official SDK client)', () => {
     it('refuses to assign to someone outside the task workspace', async () => {
       mockV1Tasks.get.mockResolvedValue({
         id: 'task-1',
+        ownerId: 'user-123',
         projectId: 'proj-1',
       });
       mockV1Projects.list.mockResolvedValue([
@@ -1033,5 +1165,451 @@ describe('McpCatalogService (against official SDK client)', () => {
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain('tasks:write');
     expect(mockDayPlan.apply).not.toHaveBeenCalled();
+  });
+
+  // Workspace tools: the catalog replicates the REST role gates that
+  // live in WorkspaceGuard, because the service layer predates them.
+  describe('workspace tools', () => {
+    it('lists workspaces with myRole from membership and owner fallback', async () => {
+      mockPrisma.workspaceMember.findMany.mockResolvedValueOnce([
+        { workspaceId: 'ws-1', role: 'ADMIN' },
+      ]);
+      mockWorkspaces.findAll.mockResolvedValueOnce([
+        {
+          id: 'ws-1',
+          name: 'Creapolis',
+          slug: 'creapolis',
+          tier: 'FREE',
+          isArchived: false,
+          ownerId: 'user-1',
+          stats: { memberCount: 3 },
+        },
+        {
+          id: 'ws-2',
+          name: 'Legacy',
+          slug: 'legacy',
+          tier: 'FREE',
+          isArchived: false,
+          ownerId: 'user-123',
+          stats: { memberCount: 1 },
+        },
+      ]);
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () => client.callTool({ name: 'ordo_workspace_list', arguments: {} }),
+      );
+
+      const payload = payloadOf(result);
+      expect(payload.workspaces).toEqual([
+        expect.objectContaining({ id: 'ws-1', myRole: 'ADMIN' }),
+        // Legacy: no member row but ownerId matches → OWNER.
+        expect.objectContaining({ id: 'ws-2', myRole: 'OWNER' }),
+      ]);
+    });
+
+    it('returns the workspace with myRole and hides settings from plain members', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_get',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+
+      const payload = payloadOf(result);
+      expect(mockWorkspacesFull.findOne).toHaveBeenCalledWith('ws-1');
+      expect(payload.myRole).toBe('MEMBER');
+      expect(payload.settings).toBeUndefined();
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('includes settings for admins', async () => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValueOnce({
+        id: 'm-1',
+        role: 'ADMIN',
+      });
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_get',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+
+      const payload = payloadOf(result);
+      expect(payload.myRole).toBe('ADMIN');
+      expect(payload.settings).toEqual(
+        expect.objectContaining({ defaultView: 'LIST' }),
+      );
+      expect(mockWorkspacesFull.getSettings).toHaveBeenCalledWith('ws-1');
+    });
+
+    it('treats a legacy owner without member row as OWNER', async () => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValueOnce(null);
+      mockPrisma.workspace.findUnique.mockResolvedValueOnce({
+        ownerId: 'user-123',
+      });
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_update',
+            arguments: { workspaceId: 'ws-1', name: 'Renombrado' },
+          }),
+      );
+
+      expect(mockWorkspacesFull.update).toHaveBeenCalledWith('ws-1', {
+        name: 'Renombrado',
+      });
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('creates a workspace owned by the caller and audit-logs it', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_create',
+            arguments: { name: 'Nuevo' },
+          }),
+      );
+
+      expect(mockWorkspacesFull.create).toHaveBeenCalledWith(
+        { name: 'Nuevo' },
+        'user-123',
+      );
+      const payload = payloadOf(result);
+      expect(payload.id).toBe('ws-9');
+      expect(mockAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: AuthEventType.MCP_TOOL_CALL,
+          metadata: expect.objectContaining({ tool: 'ordo_workspace_create' }),
+        }),
+      );
+    });
+
+    it('denies workspace admin tools to plain members', async () => {
+      const update = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_update',
+            arguments: { workspaceId: 'ws-1', name: 'x' },
+          }),
+      );
+      expect(update.isError).toBe(true);
+      expect(mockWorkspacesFull.update).not.toHaveBeenCalled();
+
+      const archive = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_archive',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+      expect(archive.isError).toBe(true);
+      expect(mockWorkspacesFull.archive).not.toHaveBeenCalled();
+
+      const invitations = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_invitations',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+      expect(invitations.isError).toBe(true);
+      expect(mockWorkspacesFull.getInvitations).not.toHaveBeenCalled();
+
+      const memberAdd = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_member_add',
+            arguments: { workspaceId: 'ws-1', userId: 'user-9' },
+          }),
+      );
+      expect(memberAdd.isError).toBe(true);
+      expect(mockWorkspacesFull.addMember).not.toHaveBeenCalled();
+    });
+
+    it('denies workspace mutations without workspaces:write', async () => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValueOnce({
+        id: 'm-1',
+        role: 'OWNER',
+      });
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_create',
+            arguments: { name: 'Nuevo' },
+          }),
+      );
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain('workspaces:write');
+      expect(mockWorkspacesFull.create).not.toHaveBeenCalled();
+    });
+
+    it('soft-deletes and restores as owner', async () => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValue({
+        id: 'm-1',
+        role: 'OWNER',
+      });
+
+      const deleted = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_delete',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+      expect(mockWorkspacesFull.remove).toHaveBeenCalledWith(
+        'ws-1',
+        'user-123',
+      );
+      expect(JSON.parse(deleted.content[0].text)).toEqual({
+        success: true,
+        workspaceId: 'ws-1',
+      });
+
+      const restored = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_restore',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+      expect(mockWorkspacesFull.restore).toHaveBeenCalledWith(
+        'ws-1',
+        'user-123',
+      );
+      expect(restored.isError).toBeUndefined();
+    });
+
+    it('lists the trash for the owner', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({ name: 'ordo_workspace_deleted', arguments: {} }),
+      );
+
+      const payload = payloadOf(result);
+      expect(payload.workspaces[0]).toEqual(
+        expect.objectContaining({ id: 'ws-dead', name: 'Muerto' }),
+      );
+    });
+
+    it('updates settings as admin', async () => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValueOnce({
+        id: 'm-1',
+        role: 'ADMIN',
+      });
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_settings_update',
+            arguments: { workspaceId: 'ws-1', defaultView: 'KANBAN' },
+          }),
+      );
+
+      expect(mockWorkspacesFull.updateSettings).toHaveBeenCalledWith('ws-1', {
+        defaultView: 'KANBAN',
+      });
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('lists and cancels invitations as admin', async () => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValue({
+        id: 'm-1',
+        role: 'ADMIN',
+      });
+
+      const list = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_invitations',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+      const listPayload = payloadOf(list);
+      expect(listPayload.invitations[0]).toEqual(
+        expect.objectContaining({ id: 'inv-1', email: 'mate@x.test' }),
+      );
+
+      const cancel = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_invitation_cancel',
+            arguments: { workspaceId: 'ws-1', invitationId: 'inv-1' },
+          }),
+      );
+      expect(mockWorkspacesFull.cancelInvitation).toHaveBeenCalledWith(
+        'ws-1',
+        'user-123',
+        'inv-1',
+      );
+      expect(cancel.isError).toBeUndefined();
+    });
+
+    it('returns the audit trail as admin', async () => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValueOnce({
+        id: 'm-1',
+        role: 'ADMIN',
+      });
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_audit',
+            arguments: { workspaceId: 'ws-1', limit: 5 },
+          }),
+      );
+
+      expect(mockWorkspacesFull.getAuditLogs).toHaveBeenCalledWith(
+        'ws-1',
+        5,
+        undefined,
+      );
+      const payload = payloadOf(result);
+      expect(payload.total).toBe(1);
+      expect(payload.logs[0]).toEqual(
+        expect.objectContaining({ action: 'WORKSPACE_CREATED' }),
+      );
+    });
+
+    it('invites by email as admin', async () => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValueOnce({
+        id: 'm-1',
+        role: 'ADMIN',
+      });
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_invite',
+            arguments: { workspaceId: 'ws-1', email: 'new@x.test' },
+          }),
+      );
+
+      expect(mockWorkspacesFull.inviteMember).toHaveBeenCalledWith(
+        'ws-1',
+        'user-123',
+        'new@x.test',
+        'MEMBER',
+      );
+      const payload = payloadOf(result);
+      expect(payload.invitationId).toBe('inv-1');
+    });
+  });
+
+  // Member management rides the same role gate as the REST controller.
+  describe('workspace member tools', () => {
+    beforeEach(() => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValue({
+        id: 'm-1',
+        role: 'ADMIN',
+      });
+    });
+
+    it('adds a member by userId', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_member_add',
+            arguments: { workspaceId: 'ws-1', userId: 'user-9' },
+          }),
+      );
+
+      expect(mockWorkspacesFull.addMember).toHaveBeenCalledWith('ws-1', {
+        userId: 'user-9',
+        role: 'MEMBER',
+      });
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('removes a member', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_member_remove',
+            arguments: { workspaceId: 'ws-1', userId: 'user-9' },
+          }),
+      );
+
+      expect(mockWorkspacesFull.removeMember).toHaveBeenCalledWith(
+        'ws-1',
+        'user-9',
+      );
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('changes a member role', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_member_role',
+            arguments: {
+              workspaceId: 'ws-1',
+              userId: 'user-9',
+              role: 'VIEWER',
+            },
+          }),
+      );
+
+      expect(mockWorkspacesFull.changeMemberRole).toHaveBeenCalledWith(
+        'ws-1',
+        'user-123',
+        'user-9',
+        'VIEWER',
+      );
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('lets a member leave and blocks it without membership', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_leave',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+      expect(mockWorkspacesFull.leaveWorkspace).toHaveBeenCalledWith(
+        'ws-1',
+        'user-123',
+      );
+      expect(result.isError).toBeUndefined();
+
+      mockPrisma.workspaceMember.findUnique.mockResolvedValueOnce(null);
+      const denied = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['workspaces:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workspace_leave',
+            arguments: { workspaceId: 'ws-x' },
+          }),
+      );
+      expect(denied.isError).toBe(true);
+    });
   });
 });

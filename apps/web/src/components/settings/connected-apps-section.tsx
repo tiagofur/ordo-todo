@@ -15,6 +15,7 @@ const SCOPE_KEYS: Record<string, string> = {
   read: "read",
   "tasks:write": "tasksWrite",
   "projects:write": "projectsWrite",
+  "workspaces:write": "workspacesWrite",
   "admin:webhooks": "adminWebhooks",
 };
 
@@ -32,7 +33,11 @@ export function ConnectedAppsSection() {
       day: "numeric",
     });
 
-  const { data: connections, isLoading, error } = useQuery<OAuthConnection[]>({
+  const {
+    data: connections,
+    isLoading,
+    error,
+  } = useQuery<OAuthConnection[]>({
     queryKey: ["oauth-connections"],
     queryFn: () => apiClient.getOAuthConnections(),
     staleTime: 30000,
@@ -83,7 +88,9 @@ export function ConnectedAppsSection() {
         </div>
         <div>
           <Label className="text-base">{t("title")}</Label>
-          <p className="mt-1 text-sm text-muted-foreground">{t("description")}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t("description")}
+          </p>
         </div>
       </div>
 
@@ -112,7 +119,9 @@ export function ConnectedAppsSection() {
                       {connection.clientName}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {t("connectedOn", { date: formatDate(connection.connectedAt) })}
+                      {t("connectedOn", {
+                        date: formatDate(connection.connectedAt),
+                      })}
                       {" · "}
                       {t("lastActivity", {
                         date: formatDate(connection.lastRefreshedAt),

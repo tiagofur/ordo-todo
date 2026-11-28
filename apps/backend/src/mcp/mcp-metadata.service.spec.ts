@@ -20,7 +20,12 @@ describe('McpMetadataService', () => {
     expect(metadata).toEqual({
       resource: 'https://api.ordo.test/mcp',
       authorization_servers: ['https://api.ordo.test'],
-      scopes_supported: ['read', 'tasks:write', 'projects:write'],
+      scopes_supported: [
+        'read',
+        'tasks:write',
+        'projects:write',
+        'workspaces:write',
+      ],
       bearer_methods_supported: ['header'],
       resource_signing_alg_values_supported: ['HS256'],
     });

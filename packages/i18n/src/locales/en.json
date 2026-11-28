@@ -762,15 +762,7 @@
       "anytime": "Anytime"
     },
     "daysOfWeek": {
-      "short": [
-        "S",
-        "M",
-        "T",
-        "W",
-        "T",
-        "F",
-        "S"
-      ],
+      "short": ["S", "M", "T", "W", "T", "F", "S"],
       "long": [
         "Sunday",
         "Monday",
@@ -3098,6 +3090,7 @@
       "read": "Read your tasks, projects and notes",
       "tasksWrite": "Create and edit tasks",
       "projectsWrite": "Create and edit projects",
+      "workspacesWrite": "Create and manage workspaces, members and invitations",
       "adminWebhooks": "Manage webhooks",
       "unknown": "Additional permission: {scope}"
     },

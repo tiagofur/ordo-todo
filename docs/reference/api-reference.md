@@ -63,7 +63,7 @@ curl -X DELETE https://api.ordo.test/api/v1/api-tokens/<id> \
 ```
 
 Available scopes: `read`, `tasks:write`, `projects:write`,
-`admin:webhooks`.
+`workspaces:write`, `admin:webhooks`.
 
 ### OAuth 2.1
 

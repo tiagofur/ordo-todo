@@ -8,7 +8,7 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
-            "baseScopes": ["read", "tasks:write", "projects:write"]
+            "baseScopes": ["read", "tasks:write", "projects:write", "workspaces:write"]
           }
         }
       }
