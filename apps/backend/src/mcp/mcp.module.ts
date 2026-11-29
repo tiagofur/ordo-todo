@@ -15,6 +15,8 @@ import { MeetingsModule } from '../meetings/meetings.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { WorkflowsModule } from '../workflows/workflows.module';
 import { AnalyticsModule } from '../analytics/analytics.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { CustomFieldsModule } from '../custom-fields/custom-fields.module';
 import { AuthAuditService } from '../auth/auth-audit.service';
 import { McpController } from './mcp.controller';
 import { McpWellKnownController } from './mcp-well-known.controller';
@@ -49,6 +51,9 @@ import { McpAuthGuard } from './mcp-auth.guard';
     WorkflowsModule,
     // Analytics read tools (summary/period/project time distribution).
     AnalyticsModule,
+    // Tranche E: notifications digest and custom fields.
+    NotificationsModule,
+    CustomFieldsModule,
   ],
   controllers: [McpController, McpWellKnownController],
   providers: [

@@ -28,6 +28,9 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { ProjectsService } from '../projects/projects.service';
 import { WorkflowsService } from '../workflows/workflows.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service';
+import { CustomFieldType } from '../custom-fields/dto/custom-field.dto';
 import type { MeetingAnalysis } from '../meetings/meeting-assistant.service';
 import { TimersService } from '../timers/timers.service';
 import { NotesService } from '../notes/notes.service';
@@ -192,6 +195,12 @@ export class McpCatalogService implements OnModuleInit {
     'ordo_task_dependency_remove',
     'ordo_meeting_save',
     'ordo_meeting_tasks_convert',
+    'ordo_note_update',
+    'ordo_note_delete',
+    'ordo_notification_read',
+    'ordo_notification_read_all',
+    'ordo_custom_field_create',
+    'ordo_task_custom_values_set',
   ]);
 
   constructor(
@@ -211,6 +220,8 @@ export class McpCatalogService implements OnModuleInit {
     private readonly projectsService: ProjectsService,
     private readonly workflowsService: WorkflowsService,
     private readonly analyticsService: AnalyticsService,
+    private readonly notificationsService: NotificationsService,
+    private readonly customFieldsService: CustomFieldsService,
     private readonly timersService: TimersService,
     private readonly notesService: NotesService,
     private readonly tagsService: TagsService,
@@ -237,6 +248,8 @@ export class McpCatalogService implements OnModuleInit {
     this.registerTagTools(server);
     this.registerMeetingTools(server);
     this.registerAnalyticsTools(server);
+    this.registerNotificationTools(server);
+    this.registerCustomFieldTools(server);
     this.registerTeamTools(server);
     this.logger.log(
       `MCP catalog registered (${Object.keys(MCP_TOOL_SCOPES).length} tools)`,
@@ -413,6 +426,21 @@ export class McpCatalogService implements OnModuleInit {
             totalCount: result.totalCount,
           };
         }),
+    );
+
+    server.registerTool(
+      'ordo_search_ask',
+      {
+        title: 'Ask about my work',
+        description:
+          'Natural-language question over my data (AI-generated; answers in Spanish). Use for questions, not for exhaustive listings.',
+        ...READ_ONLY,
+        inputSchema: z.object({ question: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_search_ask', (userId) =>
+          this.searchService.ask(userId, args.question),
+        ),
     );
   }
 
@@ -1257,10 +1285,10 @@ export class McpCatalogService implements OnModuleInit {
       {
         title: 'Create task',
         description:
-          'Create a task owned by the token owner. Optional recurrence regenerates the task each time it is completed.',
+          'Create a task owned by the token owner. Without projectId it is an EXPRESS task (personal, no project; assignee forced to you). Optional recurrence regenerates the task each time it is completed.',
         inputSchema: z.object({
           title: z.string().min(1),
-          projectId: z.string().min(1),
+          projectId: z.string().min(1).optional(),
           description: z.string().optional(),
           priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
           dueDate: z.string().optional(),
@@ -2102,7 +2130,15 @@ export class McpCatalogService implements OnModuleInit {
         this.guarded('ordo_me', async (userId) => {
           const user = await this.prisma.user.findUnique({
             where: { id: userId },
-            select: { id: true, email: true, username: true, name: true },
+            select: {
+              id: true,
+              email: true,
+              username: true,
+              name: true,
+              image: true,
+              timezone: true,
+              locale: true,
+            },
           });
           if (!user) {
             throw new Error('Token owner not found');
@@ -2341,6 +2377,294 @@ export class McpCatalogService implements OnModuleInit {
           );
         }),
     );
+
+    server.registerTool(
+      'ordo_note_update',
+      {
+        title: 'Update note',
+        description:
+          'Update a sticky note I authored (content, color, canvas position/size). Author-only.',
+        inputSchema: z.object({
+          noteId: z.string().min(1),
+          content: z.string().min(1).optional(),
+          color: z.string().optional(),
+          x: z.number().optional(),
+          y: z.number().optional(),
+          width: z.number().optional(),
+          height: z.number().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_note_update', (userId) =>
+          this.notesService.update(
+            args.noteId,
+            {
+              ...(args.content !== undefined && { content: args.content }),
+              ...(args.color !== undefined && { color: args.color }),
+              ...(args.x !== undefined && { x: args.x }),
+              ...(args.y !== undefined && { y: args.y }),
+              ...(args.width !== undefined && { width: args.width }),
+              ...(args.height !== undefined && { height: args.height }),
+            },
+            userId,
+          ),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_note_delete',
+      {
+        title: 'Delete note',
+        description: 'Delete a sticky note I authored. Author-only.',
+        ...DESTRUCTIVE,
+        inputSchema: z.object({ noteId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_note_delete', (userId) =>
+          this.notesService.remove(args.noteId, userId),
+        ),
+    );
+  }
+
+  /**
+   * Notification tools — the service is fully user-scoped (even
+   * markAsRead verifies ownership in the core use case).
+   */
+  private registerNotificationTools(server: McpServer): void {
+    server.registerTool(
+      'ordo_notifications',
+      {
+        title: 'Notification digest',
+        description:
+          'My notifications (assignments, mentions, reminders, rituals) with the unread count.',
+        ...READ_ONLY,
+        inputSchema: z.object({
+          limit: z.number().int().min(1).max(50).optional(),
+          unreadOnly: z.boolean().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_notifications', async (userId) => {
+          const [notifications, unreadCount] = await Promise.all([
+            this.notificationsService.findAll(userId),
+            this.notificationsService.getUnreadCount(userId),
+          ]);
+          const filtered = args.unreadOnly
+            ? notifications.filter((n) => !n.isRead)
+            : notifications;
+          const limited = filtered.slice(0, args.limit ?? 20);
+          return {
+            notifications: limited.map((n) => ({
+              id: n.id,
+              type: n.type,
+              title: n.title,
+              message: n.message ?? null,
+              isRead: n.isRead,
+              createdAt: n.createdAt,
+            })),
+            unreadCount,
+            totalCount: filtered.length,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_notification_read',
+      {
+        title: 'Mark notification read',
+        description: 'Mark one of my notifications as read.',
+        inputSchema: z.object({ notificationId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_notification_read', (userId) =>
+          this.notificationsService.markAsRead(args.notificationId, userId),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_notification_read_all',
+      {
+        title: 'Mark all notifications read',
+        description: 'Mark every notification of mine as read.',
+        inputSchema: z.object({}).shape,
+      },
+      async () =>
+        this.guarded('ordo_notification_read_all', (userId) =>
+          this.notificationsService.markAllAsRead(userId),
+        ),
+    );
+  }
+
+  /**
+   * Custom fields — definitions live per project (VIEWER-readable,
+   * MEMBER+ writes, mirroring the REST @Roles added in the hardening).
+   */
+  private registerCustomFieldTools(server: McpServer): void {
+    server.registerTool(
+      'ordo_custom_fields_list',
+      {
+        title: 'List custom fields',
+        description:
+          'Field definitions of a project I belong to (name, type, options).',
+        ...READ_ONLY,
+        inputSchema: z.object({ projectId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_custom_fields_list', async (userId) => {
+          const workspaceId = await this.assertProjectWorkspace(
+            userId,
+            args.projectId,
+          );
+          await this.assertWorkspaceMember(userId, workspaceId);
+          const fields = await this.customFieldsService.getProjectCustomFields(
+            args.projectId,
+          );
+          return {
+            fields: fields.map((field) => ({
+              id: field.id,
+              name: field.name,
+              type: field.type,
+              description: field.description ?? null,
+              options: field.options ?? null,
+              isRequired: field.isRequired,
+              position: field.position,
+            })),
+            totalCount: fields.length,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_custom_field_create',
+      {
+        title: 'Create custom field',
+        description:
+          'Define a custom field on a project I can write to (type TEXT/NUMBER/SELECT/MULTI_SELECT/DATE/URL/EMAIL/CHECKBOX).',
+        inputSchema: z.object({
+          projectId: z.string().min(1),
+          name: z.string().min(1),
+          type: z.enum([
+            'TEXT',
+            'NUMBER',
+            'SELECT',
+            'MULTI_SELECT',
+            'DATE',
+            'URL',
+            'EMAIL',
+            'CHECKBOX',
+          ]),
+          description: z.string().optional(),
+          options: z
+            .array(z.string())
+            .optional()
+            .describe('Choices for SELECT/MULTI_SELECT'),
+          isRequired: z.boolean().optional(),
+          position: z.number().int().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_custom_field_create', async (userId) => {
+          const workspaceId = await this.assertProjectWorkspace(
+            userId,
+            args.projectId,
+          );
+          await this.assertWorkspaceRole(userId, workspaceId, [
+            MemberRole.OWNER,
+            MemberRole.ADMIN,
+            MemberRole.MEMBER,
+          ]);
+          const type: CustomFieldType = args.type as CustomFieldType;
+          const field = await this.customFieldsService.createCustomField(
+            args.projectId,
+            {
+              name: args.name,
+              type,
+              ...(args.description !== undefined && {
+                description: args.description,
+              }),
+              ...(args.options !== undefined && { options: args.options }),
+              ...(args.isRequired !== undefined && {
+                isRequired: args.isRequired,
+              }),
+              ...(args.position !== undefined && { position: args.position }),
+            },
+          );
+          return { id: field.id, name: field.name, type: field.type };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_task_custom_values_get',
+      {
+        title: 'Get task custom values',
+        description: 'Custom field values set on a task.',
+        ...READ_ONLY,
+        inputSchema: z.object({ taskId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_task_custom_values_get', async (userId) => {
+          await this.v1Tasks.get(userId, args.taskId);
+          const values = await this.customFieldsService.getTaskCustomValues(
+            args.taskId,
+          );
+          return {
+            values: values.map((v) => ({
+              fieldId: v.fieldId,
+              value: v.value,
+            })),
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_task_custom_values_set',
+      {
+        title: 'Set task custom values',
+        description:
+          'Upsert custom field values on a task (values validated per field type by the service).',
+        inputSchema: z.object({
+          taskId: z.string().min(1),
+          values: z
+            .array(
+              z.object({
+                fieldId: z.string().min(1),
+                value: z.string(),
+              }),
+            )
+            .min(1),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_task_custom_values_set', async (userId) => {
+          await this.assertTaskWorkspaceRole(userId, args.taskId, [
+            MemberRole.OWNER,
+            MemberRole.ADMIN,
+            MemberRole.MEMBER,
+          ]);
+          return this.customFieldsService.setTaskCustomValues(
+            args.taskId,
+            args.values,
+          );
+        }),
+    );
+  }
+
+  /**
+   * Resolves the owning workspace of a project (404-first), for tools
+   * that then apply workspace gates.
+   */
+  private async assertProjectWorkspace(
+    userId: string,
+    projectId: string,
+  ): Promise<string> {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { workspaceId: true },
+    });
+    if (!project) {
+      throw new NotFoundException(`Project not found: ${projectId}`);
+    }
+    return project.workspaceId;
   }
 
   /**
