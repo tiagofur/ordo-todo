@@ -8,6 +8,8 @@ export interface ProjectProps extends EntityProps {
   icon?: string;
   workspaceId: string;
   workflowId: string;
+  /** Creator of the project; null for rows predating the field. */
+  ownerId?: string | null;
   position: number;
   archived: boolean;
   completed: boolean;
@@ -58,7 +60,10 @@ export class Project extends Entity<ProjectProps> {
 
   update(
     props: Partial<
-      Omit<ProjectProps, "id" | "workspaceId" | "createdAt" | "workflowId">
+      Omit<
+        ProjectProps,
+        "id" | "workspaceId" | "createdAt" | "workflowId" | "ownerId"
+      >
     >,
   ): Project {
     return this.clone({

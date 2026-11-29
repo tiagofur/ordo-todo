@@ -61,4 +61,10 @@ export const MCP_TOOL_SCOPES: Record<string, string> = {
   ordo_workspace_invite: 'workspaces:write',
   ordo_workspace_invitation_cancel: 'workspaces:write',
   ordo_workspace_settings_update: 'workspaces:write',
+  ordo_project_archive: 'projects:write',
+  ordo_project_complete: 'projects:write',
+  ordo_project_delete: 'projects:write',
+  ordo_project_restore: 'projects:write',
+  ordo_project_deleted: 'read',
+  ordo_workflow_list: 'read',
 };

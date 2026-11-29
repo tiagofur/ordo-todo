@@ -12,6 +12,8 @@ import { TimersModule } from '../timers/timers.module';
 import { NotesModule } from '../notes/notes.module';
 import { TagsModule } from '../tags/tags.module';
 import { MeetingsModule } from '../meetings/meetings.module';
+import { ProjectsModule } from '../projects/projects.module';
+import { WorkflowsModule } from '../workflows/workflows.module';
 import { AuthAuditService } from '../auth/auth-audit.service';
 import { McpController } from './mcp.controller';
 import { McpWellKnownController } from './mcp-well-known.controller';
@@ -40,6 +42,10 @@ import { McpAuthGuard } from './mcp-auth.guard';
     NotesModule,
     TagsModule,
     MeetingsModule,
+    // Project lifecycle tools (archive/complete/delete/restore/trash)
+    // and workflow listing for project grouping.
+    ProjectsModule,
+    WorkflowsModule,
   ],
   controllers: [McpController, McpWellKnownController],
   providers: [

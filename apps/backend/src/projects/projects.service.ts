@@ -34,7 +34,7 @@ export class ProjectsService {
     @Optional() private readonly indexer?: EmbeddingIndexerService,
   ) {}
 
-  async create(createProjectDto: CreateProjectDto) {
+  async create(createProjectDto: CreateProjectDto, userId?: string) {
     // ODD 012 S4: el plan del dueño del workspace limita sus proyectos
     await this.planLimits.assertWithinProjectLimit(
       createProjectDto.workspaceId,
@@ -72,6 +72,7 @@ export class ProjectsService {
       slug,
       color: createProjectDto.color ?? '#6B7280',
       isDeleted: false,
+      ownerId: userId ?? null,
     });
     await this.indexer?.indexContent(
       'PROJECT',

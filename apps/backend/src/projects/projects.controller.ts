@@ -83,8 +83,11 @@ export class ProjectsController {
     status: HttpStatus.BAD_REQUEST,
     description: 'Invalid input data',
   })
-  create(@Body() createProjectDto: CreateProjectDto) {
-    return this.projectsService.create(createProjectDto);
+  create(
+    @CurrentUser() user: RequestUser,
+    @Body() createProjectDto: CreateProjectDto,
+  ) {
+    return this.projectsService.create(createProjectDto, user.id);
   }
 
   @Get()

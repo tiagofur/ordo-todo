@@ -12,6 +12,7 @@ import {
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { PrismaService } from '../database/prisma.service';
 import { PlanLimitsService } from '../billing/plan-limits.service';
+import type { RequestUser } from '../common/types/request-user.interface';
 
 describe('ProjectsController', () => {
   let controller: ProjectsController;
@@ -114,9 +115,13 @@ describe('ProjectsController', () => {
 
       jest.spyOn(service, 'create').mockResolvedValue(mockProject as any);
 
-      const result = await controller.create(createDto);
+      const result = await controller.create(
+        { id: 'user-123' } as RequestUser,
+        createDto,
+      );
 
-      expect(service.create).toHaveBeenCalledWith(createDto);
+      // The caller becomes the project owner.
+      expect(service.create).toHaveBeenCalledWith(createDto, 'user-123');
       expect(result).toEqual(mockProject);
     });
 
@@ -131,9 +136,9 @@ describe('ProjectsController', () => {
         .spyOn(service, 'create')
         .mockRejectedValue(new BadRequestException('Project name is required'));
 
-      await expect(controller.create(createDto as any)).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        controller.create({ id: 'user-123' } as RequestUser, createDto as any),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 
