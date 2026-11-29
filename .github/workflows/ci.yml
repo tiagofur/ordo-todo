@@ -57,9 +57,9 @@ jobs:
                   do
                     echo "Attempt $((RETRY_COUNT+1)) of $MAX_RETRIES..."
                     if [ -f package-lock.json ]; then
-                      if npm ci --legacy-peer-deps; then SUCCESS=true; fi
+                      if npm ci; then SUCCESS=true; fi
                     else
-                      if npm install --legacy-peer-deps; then SUCCESS=true; fi
+                      if npm install; then SUCCESS=true; fi
                     fi
                     
                     if [ "$SUCCESS" = true ]; then
@@ -173,9 +173,9 @@ jobs:
                   do
                     echo "Attempt $((RETRY_COUNT+1)) of $MAX_RETRIES..."
                     if [ -f package-lock.json ]; then
-                      if npm ci --legacy-peer-deps; then SUCCESS=true; fi
+                      if npm ci; then SUCCESS=true; fi
                     else
-                      if npm install --legacy-peer-deps; then SUCCESS=true; fi
+                      if npm install; then SUCCESS=true; fi
                     fi
                     
                     if [ "$SUCCESS" = true ]; then
@@ -272,9 +272,9 @@ jobs:
                   do
                     echo "Attempt $((RETRY_COUNT+1)) of $MAX_RETRIES..."
                     if [ -f package-lock.json ]; then
-                      if npm ci --legacy-peer-deps; then SUCCESS=true; fi
+                      if npm ci; then SUCCESS=true; fi
                     else
-                      if npm install --legacy-peer-deps; then SUCCESS=true; fi
+                      if npm install; then SUCCESS=true; fi
                     fi
                     
                     if [ "$SUCCESS" = true ]; then
@@ -391,9 +391,9 @@ jobs:
                   do
                     echo "Attempt $((RETRY_COUNT+1)) of $MAX_RETRIES..."
                     if [ -f package-lock.json ]; then
-                      if npm ci --legacy-peer-deps; then SUCCESS=true; fi
+                      if npm ci; then SUCCESS=true; fi
                     else
-                      if npm install --legacy-peer-deps; then SUCCESS=true; fi
+                      if npm install; then SUCCESS=true; fi
                     fi
                     
                     if [ "$SUCCESS" = true ]; then
@@ -449,7 +449,7 @@ jobs:
               run: |
                   git config --global url."https://github.com/".insteadOf "git@github.com:"
                   git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-                  npm ci --legacy-peer-deps
+                  npm ci
               working-directory: .
 
             - name: Check types
