@@ -13,6 +13,7 @@ chatgpt-plugin/
 ├── plugin.json          # manifest portable (Agent Plugins 1.0.0)
 ├── mcp.json             # servidor MCP remoto + auth OAuth
 ├── skills/
+│   ├── ordo-app/SKILL.md      # orientación: qué es Ordo, modelo, 91 tools (cargar primero)
 │   ├── ordo-day/SKILL.md      # "organiza mi día" (proposal → apply con confirmación)
 │   └── ordo-review/SKILL.md   # estado: pendientes, hábitos, objetivos (read-only)
 ├── assets/
@@ -70,7 +71,7 @@ Humano (portal de OpenAI, en orden):
    `OPENAI_APPS_CHALLENGE_TOKEN` del `.env` del VPS → `docker compose up
 -d backend` (RUNBOOK §6) → el portal comprueba
    `https://api.ordotodo.app/.well-known/openai-apps-challenge`.
-5. **Completar autenticación + escaneo de tools** del portal (18 tools).
+5. **Completar autenticación + escaneo de tools** del portal (91 tools).
 6. **Attestations** + material de revisión: kit en
    `docs/guides/integrations/chatgpt-review-kit.md` (5 casos +, 3 −,
    release notes, shot-list de vídeo; cuenta demo sin MFA).
