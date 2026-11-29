@@ -317,17 +317,19 @@ El resumen debe estar en español y ser profesional pero accesible.`;
             ? `📝 Contexto de la reunión: "${item.context}"`
             : undefined;
 
+        // Task has no `metadata` column — persisting one made every
+        // create throw (swallowed below), so this always returned 0
+        // tasks. The suggested assignee travels in the description.
         const taskData: any = {
           title,
-          description,
+          description: item.assignee
+            ? [description, `👤 Sugerido para: ${item.assignee}`]
+                .filter(Boolean)
+                .join('\n')
+            : description,
           priority: item.priority || 'MEDIUM',
           status: 'TODO',
           ownerId: userId,
-          metadata: {
-            source: 'meeting',
-            originalContext: item.context,
-            suggestedAssignee: item.assignee,
-          },
         };
 
         if (item.dueDate) {

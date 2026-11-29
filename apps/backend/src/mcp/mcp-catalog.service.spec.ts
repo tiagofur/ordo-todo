@@ -16,6 +16,7 @@ import { ObjectivesService } from '../objectives/objectives.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { ProjectsService } from '../projects/projects.service';
 import { WorkflowsService } from '../workflows/workflows.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { TimersService } from '../timers/timers.service';
 import { NotesService } from '../notes/notes.service';
 import { TagsService } from '../tags/tags.service';
@@ -92,6 +93,28 @@ const EXPECTED_TOOLS = [
   'ordo_project_restore',
   'ordo_project_deleted',
   'ordo_workflow_list',
+  'ordo_objective_create',
+  'ordo_objective_list',
+  'ordo_objective_get',
+  'ordo_objective_update',
+  'ordo_objective_delete',
+  'ordo_key_result_create',
+  'ordo_key_result_update',
+  'ordo_key_result_task_add',
+  'ordo_key_result_task_remove',
+  'ordo_task_details',
+  'ordo_subtask_create',
+  'ordo_task_dependencies',
+  'ordo_task_dependency_add',
+  'ordo_task_dependency_remove',
+  'ordo_analytics_summary',
+  'ordo_analytics_period',
+  'ordo_project_time_distribution',
+  'ordo_timer_history',
+  'ordo_meeting_get',
+  'ordo_meeting_analyze',
+  'ordo_meeting_save',
+  'ordo_meeting_tasks_convert',
 ];
 
 describe('McpCatalogService (against official SDK client)', () => {
@@ -106,6 +129,19 @@ describe('McpCatalogService (against official SDK client)', () => {
   };
   const mockTasksService = {
     complete: jest.fn().mockResolvedValue({ id: 'task-1' }),
+    findOneWithDetails: jest.fn().mockResolvedValue({
+      id: 'task-1',
+      subTasks: [{ id: 'task-2', title: 'Sub' }],
+      tags: [],
+    }),
+    createSubtask: jest
+      .fn()
+      .mockResolvedValue({ id: 'task-3', title: 'Nueva sub' }),
+    getDependencies: jest
+      .fn()
+      .mockResolvedValue({ blockedBy: ['task-0'], blocking: [] }),
+    addDependency: jest.fn().mockResolvedValue({ success: true }),
+    removeDependency: jest.fn().mockResolvedValue({ success: true }),
   };
   const mockDayPlan = {
     getDayPlan: jest.fn().mockResolvedValue({
@@ -153,6 +189,56 @@ describe('McpCatalogService (against official SDK client)', () => {
   };
   const mockObjectives = {
     getDashboardSummary: jest.fn().mockResolvedValue({ objectives: [] }),
+    create: jest.fn().mockResolvedValue({
+      id: 'obj-9',
+      props: { title: 'Lanzar web', progress: 0 },
+    }),
+    findAll: jest.fn().mockResolvedValue([
+      {
+        id: 'obj-1',
+        props: { title: 'Lanzar web', progress: 40 },
+        keyResults: [
+          { id: 'kr-1', props: { title: '500 usuarios', progress: 40 } },
+        ],
+      },
+    ]),
+    findOne: jest.fn().mockResolvedValue({
+      id: 'obj-1',
+      props: { title: 'Lanzar web' },
+      keyResults: [],
+    }),
+    update: jest.fn().mockResolvedValue({
+      id: 'obj-1',
+      props: { title: 'Lanzar web', progress: 50 },
+    }),
+    remove: jest.fn().mockResolvedValue({ success: true }),
+    addKeyResult: jest.fn().mockResolvedValue({
+      id: 'kr-9',
+      props: { title: '500 usuarios', targetValue: 500 },
+    }),
+    updateKeyResult: jest.fn().mockResolvedValue({
+      id: 'kr-1',
+      props: { title: '500 usuarios', currentValue: 250 },
+    }),
+    linkTask: jest.fn().mockResolvedValue({ success: true }),
+    unlinkTask: jest.fn().mockResolvedValue({ success: true }),
+  };
+  const mockAnalytics = {
+    getDashboardStats: jest
+      .fn()
+      .mockResolvedValue({ today: { tasksCompleted: 3 }, week: {} }),
+    getProductivityStreak: jest
+      .fn()
+      .mockResolvedValue({ current: 4, longest: 12 }),
+    getDailyMetrics: jest.fn().mockResolvedValue({ tasksCompleted: 3 }),
+    getWeeklyMetrics: jest.fn().mockResolvedValue({ tasksCompleted: 18 }),
+    getMonthlyMetrics: jest.fn().mockResolvedValue({ tasksCompleted: 70 }),
+    getDateRangeMetrics: jest.fn().mockResolvedValue({ tasksCompleted: 9 }),
+    getProjectTimeDistribution: jest
+      .fn()
+      .mockResolvedValue([
+        { projectId: 'proj-1', minutes: 320, percentage: 64, tasks: 4 },
+      ]),
   };
   const mockWorkspaces = {
     findAll: jest.fn().mockResolvedValue([
@@ -236,7 +322,25 @@ describe('McpCatalogService (against official SDK client)', () => {
     findByTask: jest.fn().mockResolvedValue([]),
     assignToTask: jest.fn().mockResolvedValue({ ok: true }),
   };
-  const mockMeetings = { getMeetings: jest.fn().mockResolvedValue([]) };
+  const mockMeetings = {
+    getMeetings: jest.fn().mockResolvedValue([]),
+    getMeetingById: jest.fn().mockResolvedValue({
+      id: 'meet-1',
+      title: 'Kickoff',
+      analysis: { summary: 'Puesta en marcha', actionItems: [] },
+    }),
+    analyzeTranscript: jest.fn().mockResolvedValue({
+      summary: 'Resumen',
+      actionItems: [
+        { title: 'Preparar demo', priority: 'HIGH', context: 'del guion' },
+      ],
+      decisions: ['Lanzar el viernes'],
+    }),
+    saveMeeting: jest.fn().mockResolvedValue({ id: 'meet-2', title: 'Retro' }),
+    convertToTasks: jest
+      .fn()
+      .mockResolvedValue({ created: 2, tasks: [{ id: 'task-9' }] }),
+  };
   const mockWorkspacesFull = {
     ...mockWorkspaces,
     getMembers: jest.fn().mockResolvedValue([
@@ -339,6 +443,7 @@ describe('McpCatalogService (against official SDK client)', () => {
     pause: jest.fn().mockResolvedValue({ id: 'session-1', isPaused: true }),
     resume: jest.fn().mockResolvedValue({ id: 'session-1', isPaused: false }),
     getActive: jest.fn().mockResolvedValue(null),
+    getSessionHistory: jest.fn().mockResolvedValue({ sessions: [], total: 0 }),
   };
 
   beforeEach(async () => {
@@ -360,6 +465,7 @@ describe('McpCatalogService (against official SDK client)', () => {
         { provide: PrismaService, useValue: mockPrisma },
         { provide: ProjectsService, useValue: mockProjectsService },
         { provide: WorkflowsService, useValue: mockWorkflowsService },
+        { provide: AnalyticsService, useValue: mockAnalytics },
         { provide: AuthAuditService, useValue: mockAudit },
         {
           provide: TasksService,
@@ -1870,6 +1976,417 @@ describe('McpCatalogService (against official SDK client)', () => {
       expect(result.isError).toBe(true);
       expect(JSON.stringify(result.content)).toContain('projects:write');
       expect(mockProjectsService.complete).not.toHaveBeenCalled();
+    });
+  });
+
+  // Tranches A–D: OKR lifecycle, fine-grained tasks, analytics and the
+  // meeting AI pipeline. All delegate to user-scoped services.
+  describe('objective tools', () => {
+    it('creates an objective for the caller and audit-logs it', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_objective_create',
+            arguments: {
+              title: 'Lanzar web',
+              endDate: '2027-03-31',
+              period: 'QUARTERLY',
+            },
+          }),
+      );
+
+      expect(mockObjectives.create).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Lanzar web', period: 'QUARTERLY' }),
+        'user-123',
+      );
+      expect(payloadOf(result).id).toBe('obj-9');
+      expect(mockAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ tool: 'ordo_objective_create' }),
+        }),
+      );
+    });
+
+    it('lists and gets objectives with key results', async () => {
+      await runWithMcpContext({ userId: 'user-123', scopes: ['read'] }, () =>
+        client.callTool({
+          name: 'ordo_objective_list',
+          arguments: { status: 'ACTIVE' },
+        }),
+      );
+      expect(mockObjectives.findAll).toHaveBeenCalledWith('user-123', {
+        status: 'ACTIVE',
+      });
+
+      await runWithMcpContext({ userId: 'user-123', scopes: ['read'] }, () =>
+        client.callTool({
+          name: 'ordo_objective_get',
+          arguments: { id: 'obj-1' },
+        }),
+      );
+      expect(mockObjectives.findOne).toHaveBeenCalledWith('obj-1', 'user-123');
+    });
+
+    it('creates a key result and updates its value (drives progress)', async () => {
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_key_result_create',
+            arguments: {
+              objectiveId: 'obj-1',
+              title: '500 usuarios',
+              metricType: 'NUMBER',
+              targetValue: 500,
+              unit: 'usuarios',
+            },
+          }),
+      );
+      expect(mockObjectives.addKeyResult).toHaveBeenCalledWith(
+        'obj-1',
+        expect.objectContaining({ title: '500 usuarios', targetValue: 500 }),
+        'user-123',
+      );
+
+      const updated = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_key_result_update',
+            arguments: { keyResultId: 'kr-1', currentValue: 250 },
+          }),
+      );
+      expect(mockObjectives.updateKeyResult).toHaveBeenCalledWith(
+        'kr-1',
+        { currentValue: 250 },
+        'user-123',
+      );
+      expect(payloadOf(updated).props.currentValue).toBe(250);
+    });
+
+    it('links and unlinks tasks to key results', async () => {
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_key_result_task_add',
+            arguments: { keyResultId: 'kr-1', taskId: 'task-1', weight: 2 },
+          }),
+      );
+      expect(mockObjectives.linkTask).toHaveBeenCalledWith(
+        'kr-1',
+        { taskId: 'task-1', weight: 2 },
+        'user-123',
+      );
+
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_key_result_task_remove',
+            arguments: { keyResultId: 'kr-1', taskId: 'task-1' },
+          }),
+      );
+      expect(mockObjectives.unlinkTask).toHaveBeenCalledWith(
+        'kr-1',
+        'task-1',
+        'user-123',
+      );
+    });
+
+    it('denies objective writes without tasks:write', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_objective_create',
+            arguments: { title: 'X', endDate: '2027-03-31' },
+          }),
+      );
+      expect(result.isError).toBe(true);
+      expect(mockObjectives.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('task organization tools', () => {
+    it('returns full details after the access probe', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_task_details',
+            arguments: { id: 'task-1' },
+          }),
+      );
+
+      expect(mockV1Tasks.get).toHaveBeenCalledWith('user-123', 'task-1');
+      expect(mockTasksService.findOneWithDetails).toHaveBeenCalledWith(
+        'task-1',
+      );
+      expect(payloadOf(result).subTasks).toHaveLength(1);
+    });
+
+    it('creates a subtask under a parent', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_subtask_create',
+            arguments: { parentTaskId: 'task-1', title: 'Preparar slides' },
+          }),
+      );
+
+      expect(mockTasksService.createSubtask).toHaveBeenCalledWith(
+        'task-1',
+        { title: 'Preparar slides' },
+        'user-123',
+      );
+      expect(payloadOf(result).id).toBe('task-3');
+    });
+
+    it('adds and removes dependencies with both ends probed', async () => {
+      mockV1Tasks.get.mockResolvedValue({ id: 'task-1' });
+
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_task_dependency_add',
+            arguments: { taskId: 'task-1', blockingTaskId: 'task-2' },
+          }),
+      );
+      expect(mockV1Tasks.get).toHaveBeenCalledWith('user-123', 'task-2');
+      expect(mockTasksService.addDependency).toHaveBeenCalledWith(
+        'task-1',
+        'task-2',
+      );
+
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_task_dependency_remove',
+            arguments: { taskId: 'task-1', blockingTaskId: 'task-2' },
+          }),
+      );
+      expect(mockTasksService.removeDependency).toHaveBeenCalledWith(
+        'task-1',
+        'task-2',
+      );
+    });
+
+    it('lists dependencies', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_task_dependencies',
+            arguments: { id: 'task-1' },
+          }),
+      );
+      expect(payloadOf(result).blockedBy).toEqual(['task-0']);
+    });
+
+    it('passes recurrence on create and projectId on update', async () => {
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_task_create',
+            arguments: {
+              title: 'Gimnasio',
+              projectId: 'proj-1',
+              recurrence: { pattern: 'DAILY' },
+            },
+          }),
+      );
+      expect(mockV1Tasks.create).toHaveBeenCalledWith(
+        'user-123',
+        expect.objectContaining({
+          recurrence: { pattern: 'DAILY' },
+        }),
+      );
+
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_task_update',
+            arguments: { id: 'task-1', projectId: 'proj-2' },
+          }),
+      );
+      expect(mockV1Tasks.update).toHaveBeenCalledWith(
+        'user-123',
+        'task-1',
+        expect.objectContaining({ projectId: 'proj-2' }),
+      );
+    });
+  });
+
+  describe('analytics tools', () => {
+    it('summarizes dashboard + streak', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({ name: 'ordo_analytics_summary', arguments: {} }),
+      );
+
+      expect(mockAnalytics.getDashboardStats).toHaveBeenCalledWith('user-123');
+      expect(mockAnalytics.getProductivityStreak).toHaveBeenCalledWith(
+        'user-123',
+      );
+      expect(payloadOf(result).streak.current).toBe(4);
+    });
+
+    it('dispatches period metrics to the right service method', async () => {
+      await runWithMcpContext({ userId: 'user-123', scopes: ['read'] }, () =>
+        client.callTool({
+          name: 'ordo_analytics_period',
+          arguments: { period: 'weekly' },
+        }),
+      );
+      expect(mockAnalytics.getWeeklyMetrics).toHaveBeenCalledWith(
+        'user-123',
+        undefined,
+      );
+
+      await runWithMcpContext({ userId: 'user-123', scopes: ['read'] }, () =>
+        client.callTool({
+          name: 'ordo_analytics_period',
+          arguments: {
+            period: 'range',
+            startDate: '2026-11-01',
+            endDate: '2026-11-07',
+          },
+        }),
+      );
+      expect(mockAnalytics.getDateRangeMetrics).toHaveBeenCalledWith(
+        'user-123',
+        new Date('2026-11-01'),
+        new Date('2026-11-07'),
+      );
+    });
+
+    it('rejects a range without dates', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_analytics_period',
+            arguments: { period: 'range' },
+          }),
+      );
+      expect(result.isError).toBe(true);
+    });
+
+    it('lists project time distribution and timer history', async () => {
+      await runWithMcpContext({ userId: 'user-123', scopes: ['read'] }, () =>
+        client.callTool({
+          name: 'ordo_project_time_distribution',
+          arguments: {},
+        }),
+      );
+      expect(mockAnalytics.getProjectTimeDistribution).toHaveBeenCalledWith(
+        'user-123',
+      );
+
+      await runWithMcpContext({ userId: 'user-123', scopes: ['read'] }, () =>
+        client.callTool({
+          name: 'ordo_timer_history',
+          arguments: { limit: 5 },
+        }),
+      );
+      expect(mockTimers.getSessionHistory).toHaveBeenCalledWith(
+        { limit: 5 },
+        'user-123',
+      );
+    });
+  });
+
+  describe('meeting AI tools', () => {
+    it('analyzes a transcript without persisting', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_meeting_analyze',
+            arguments: {
+              transcript: 'Hablamos del lanzamiento...',
+              meetingTitle: 'Kickoff',
+              durationMinutes: 45,
+            },
+          }),
+      );
+
+      expect(mockMeetings.analyzeTranscript).toHaveBeenCalledWith(
+        'Hablamos del lanzamiento...',
+        { meetingTitle: 'Kickoff', duration: 45 },
+      );
+      expect(payloadOf(result).decisions).toEqual(['Lanzar el viernes']);
+    });
+
+    it('saves a meeting and converts its action items to tasks', async () => {
+      const saved = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_meeting_save',
+            arguments: {
+              title: 'Retro',
+              date: '2026-11-28',
+              durationMinutes: 60,
+              projectId: 'proj-1',
+            },
+          }),
+      );
+      expect(mockMeetings.saveMeeting).toHaveBeenCalledWith(
+        'user-123',
+        expect.objectContaining({
+          title: 'Retro',
+          duration: 60,
+          projectId: 'proj-1',
+        }),
+      );
+      expect(payloadOf(saved).id).toBe('meet-2');
+
+      const converted = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_meeting_tasks_convert',
+            arguments: {
+              actionItems: [{ title: 'Preparar demo', priority: 'HIGH' }],
+              projectId: 'proj-1',
+              autoAssign: false,
+            },
+          }),
+      );
+      expect(mockMeetings.convertToTasks).toHaveBeenCalledWith(
+        'user-123',
+        [
+          expect.objectContaining({
+            title: 'Preparar demo',
+            priority: 'HIGH',
+            context: 'Created by agent via MCP',
+          }),
+        ],
+        { projectId: 'proj-1', autoAssign: false },
+      );
+      expect(payloadOf(converted).created).toBe(2);
+    });
+
+    it('denies meeting writes without tasks:write', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_meeting_save',
+            arguments: { title: 'X', date: '2026-11-28', durationMinutes: 30 },
+          }),
+      );
+      expect(result.isError).toBe(true);
+      expect(mockMeetings.saveMeeting).not.toHaveBeenCalled();
     });
   });
 });

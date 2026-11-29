@@ -14,6 +14,7 @@ import { TagsModule } from '../tags/tags.module';
 import { MeetingsModule } from '../meetings/meetings.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { WorkflowsModule } from '../workflows/workflows.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
 import { AuthAuditService } from '../auth/auth-audit.service';
 import { McpController } from './mcp.controller';
 import { McpWellKnownController } from './mcp-well-known.controller';
@@ -46,6 +47,8 @@ import { McpAuthGuard } from './mcp-auth.guard';
     // and workflow listing for project grouping.
     ProjectsModule,
     WorkflowsModule,
+    // Analytics read tools (summary/period/project time distribution).
+    AnalyticsModule,
   ],
   controllers: [McpController, McpWellKnownController],
   providers: [
