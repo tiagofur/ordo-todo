@@ -2605,15 +2605,28 @@ export class McpCatalogService implements OnModuleInit {
       },
       async (args) =>
         this.guarded('ordo_task_custom_values_get', async (userId) => {
-          await this.v1Tasks.get(userId, args.taskId);
+          const task = await this.v1Tasks.get(userId, args.taskId);
           const values = await this.customFieldsService.getTaskCustomValues(
             args.taskId,
           );
+          // Pair each value with its definition so the agent can read
+          // "Sprint: 12" instead of pairing fieldIds by hand.
+          const fields = task.projectId
+            ? await this.customFieldsService.getProjectCustomFields(
+                task.projectId,
+              )
+            : [];
+          const fieldsById = new Map(fields.map((field) => [field.id, field]));
           return {
-            values: values.map((v) => ({
-              fieldId: v.fieldId,
-              value: v.value,
-            })),
+            values: values.map((v) => {
+              const field = fieldsById.get(v.fieldId);
+              return {
+                fieldId: v.fieldId,
+                name: field?.name ?? null,
+                type: field?.type ?? null,
+                value: v.value,
+              };
+            }),
           };
         }),
     );
