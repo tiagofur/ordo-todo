@@ -43,3 +43,78 @@ updates:
       - "dependencies"
     commit-message:
       prefix: "chore(ci)"
+
+  # Android nativo (ODD 050): Dependabot soporta build.gradle.kts.
+  # iOS va SIN dependencias de terceros (0 XCRemoteSwiftPackageReference,
+  # solo frameworks del sistema); Dependabot no soporta pbxproj — si se
+  # añaden paquetes SPM, revisarlos a mano en la revisión semanal.
+  - package-ecosystem: "gradle"
+    directory: "/apps/native/android"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Imágenes base de los Dockerfiles de producción (compose usa nombres
+  # no estándar: docker-compose.prod.yml — esas imágenes se revisan a mano,
+  # ver RUNBOOK).
+  - package-ecosystem: "docker"
+    directory: "/apps/backend"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: "docker"
+    directory: "/apps/web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: "docker"
+    directory: "/apps/webpage"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Compose raíz (nombre estándar): cubre la imagen de pgvector/postgres
+  # de desarrollo. Los compose prod/plesk usan nombres no estándar →
+  # revisión manual (ver RUNBOOK).
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps)"
