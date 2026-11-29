@@ -12,8 +12,7 @@ import { OutlookCalendarProvider } from './outlook-calendar.provider';
 import { TOKEN_REFRESH_SKEW_MS } from './calendar.constants';
 
 export type SupportedCalendarProvider =
-  | 'GOOGLE_CALENDAR'
-  | 'MICROSOFT_CALENDAR';
+  'GOOGLE_CALENDAR' | 'MICROSOFT_CALENDAR';
 
 const PROVIDER_LABELS: Record<SupportedCalendarProvider, string> = {
   GOOGLE_CALENDAR: 'Google',

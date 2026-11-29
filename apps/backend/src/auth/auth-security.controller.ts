@@ -40,8 +40,7 @@ export class AuthSecurityController {
       return;
     }
 
-    const adminEmailsRaw =
-      this.configService.get<string>('ADMIN_EMAILS') || '';
+    const adminEmailsRaw = this.configService.get<string>('ADMIN_EMAILS') || '';
     const adminEmails = adminEmailsRaw
       .split(',')
       .map((e) => e.trim().toLowerCase())

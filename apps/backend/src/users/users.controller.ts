@@ -310,7 +310,8 @@ export class UsersController extends BaseController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Connect integration',
-    description: 'Connects or updates a third-party integration like Google Calendar',
+    description:
+      'Connects or updates a third-party integration like Google Calendar',
   })
   async connectIntegration(
     @CurrentUser() user: RequestUser,

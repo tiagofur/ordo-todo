@@ -136,7 +136,9 @@ describe('Workspaces Security (e2e)', () => {
         .expect(400);
 
       await request(app.getHttpServer())
-        .patch(`/workspaces/${user1Workspace.id}/members/${user1Workspace.ownerId}/role`)
+        .patch(
+          `/workspaces/${user1Workspace.id}/members/${user1Workspace.ownerId}/role`,
+        )
         .set(authHeaders(adminToken))
         .send({ role: 'MEMBER' })
         .expect(400);
@@ -200,9 +202,7 @@ describe('Workspaces Security (e2e)', () => {
       expect(invitation).toBeDefined();
 
       await request(app.getHttpServer())
-        .delete(
-          `/workspaces/${user1Workspace.id}/invitations/${invitation.id}`,
-        )
+        .delete(`/workspaces/${user1Workspace.id}/invitations/${invitation.id}`)
         .set(authHeaders(user1Token))
         .expect(200);
 

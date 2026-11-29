@@ -50,7 +50,7 @@ describe('GamificationService', () => {
       hasUnlocked: jest.fn(),
       unlockAchievement: jest.fn(),
       findUserAchievements: jest.fn(),
-    } as any;
+    };
 
     mockUserRepository = {
       findById: jest.fn(),

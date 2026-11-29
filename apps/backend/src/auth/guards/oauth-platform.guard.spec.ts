@@ -88,7 +88,7 @@ describe('OAuthPlatformGuard', () => {
     ).toBeUndefined();
     expect(
       guard.getAuthenticateOptions(
-        createContext({ platform: ['desktop'] as unknown as string }),
+        createContext({ platform: ['desktop'] as unknown }),
       ),
     ).toBeUndefined();
   });

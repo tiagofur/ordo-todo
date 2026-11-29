@@ -123,7 +123,7 @@ export class PrismaObjectiveRepository implements IObjectiveRepository {
         objectiveId: kr.props.objectiveId,
         title: kr.props.title,
         description: kr.props.description,
-        metricType: kr.props.metricType as PrismaMetricType,
+        metricType: kr.props.metricType,
         startValue: kr.props.startValue,
         targetValue: kr.props.targetValue,
         currentValue: kr.props.currentValue,
@@ -141,7 +141,7 @@ export class PrismaObjectiveRepository implements IObjectiveRepository {
       data: {
         title: kr.props.title,
         description: kr.props.description,
-        metricType: kr.props.metricType as PrismaMetricType,
+        metricType: kr.props.metricType,
         startValue: kr.props.startValue,
         targetValue: kr.props.targetValue,
         currentValue: kr.props.currentValue,

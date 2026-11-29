@@ -46,7 +46,7 @@ describe('V1CommentsController', () => {
     await controller.create(user, {
       taskId: 'task-1',
       content: 'hi',
-    } as never);
+    });
 
     expect(service.create).toHaveBeenCalledWith('user-123', {
       taskId: 'task-1',

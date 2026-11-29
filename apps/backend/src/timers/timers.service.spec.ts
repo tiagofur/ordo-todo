@@ -154,7 +154,7 @@ describe('TimersService', () => {
       const executeSpy = jest.spyOn(StartTimerUseCase.prototype, 'execute');
       executeSpy.mockResolvedValue(mockSession as any);
 
-      const result = await service.start(startTimerDto as any, userId);
+      const result = await service.start(startTimerDto, userId);
 
       expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'WORK');
     });
@@ -203,7 +203,7 @@ describe('TimersService', () => {
         .fn()
         .mockResolvedValue(undefined);
 
-      const result = await service.stop(stopTimerDto as any, userId);
+      const result = await service.stop(stopTimerDto, userId);
 
       expect(executeSpy).toHaveBeenCalledWith(userId, true);
       expect(updateMetricsSpy).toHaveBeenCalled();
@@ -251,7 +251,7 @@ describe('TimersService', () => {
       );
       learnFromSessionSpy.mockResolvedValue(undefined as any);
 
-      const result = await service.stop(stopTimerDto as any, userId);
+      const result = await service.stop(stopTimerDto, userId);
 
       expect(updateMetricsSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -290,7 +290,7 @@ describe('TimersService', () => {
 
       mockAnalyticsRepository.save = jest.fn().mockResolvedValue(undefined);
 
-      const result = await service.stop(stopTimerDto as any, userId);
+      const result = await service.stop(stopTimerDto, userId);
 
       expect(updateMetricsSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -329,7 +329,7 @@ describe('TimersService', () => {
 
       mockAnalyticsRepository.save = jest.fn().mockResolvedValue(undefined);
 
-      const result = await service.stop(stopTimerDto as any, userId);
+      const result = await service.stop(stopTimerDto, userId);
 
       expect(updateMetricsSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -365,7 +365,7 @@ describe('TimersService', () => {
         'execute',
       );
 
-      const result = await service.stop(stopTimerDto as any, userId);
+      const result = await service.stop(stopTimerDto, userId);
 
       expect(executeSpy).toHaveBeenCalledWith(userId, false);
       expect(updateMetricsSpy).not.toHaveBeenCalled();
@@ -417,7 +417,7 @@ describe('TimersService', () => {
         .spyOn(console, 'error')
         .mockImplementation(() => {});
 
-      const result = await service.stop(stopTimerDto as any, userId);
+      const result = await service.stop(stopTimerDto, userId);
 
       expect(executeSpy).toHaveBeenCalled();
       expect(updateMetricsSpy).toHaveBeenCalled();
@@ -452,7 +452,7 @@ describe('TimersService', () => {
       const executeSpy = jest.spyOn(PauseTimerUseCase.prototype, 'execute');
       executeSpy.mockResolvedValue(mockSession as any);
 
-      const result = await service.pause(pauseTimerDto as any, userId);
+      const result = await service.pause(pauseTimerDto, userId);
 
       expect(executeSpy).toHaveBeenCalledWith(userId, expect.any(Date));
       expect(result).toEqual(mockSession.props);
@@ -481,7 +481,7 @@ describe('TimersService', () => {
       const executeSpy = jest.spyOn(ResumeTimerUseCase.prototype, 'execute');
       executeSpy.mockResolvedValue(mockSession as any);
 
-      const result = await service.resume(resumeTimerDto as any, userId);
+      const result = await service.resume(resumeTimerDto, userId);
 
       expect(executeSpy).toHaveBeenCalledWith(
         userId,
@@ -686,7 +686,7 @@ describe('TimersService', () => {
         totalPages: 0,
       });
 
-      await service.getSessionHistory(getSessionsDto as any, userId);
+      await service.getSessionHistory(getSessionsDto, userId);
 
       expect(mockTimerRepository.findWithFilters).toHaveBeenCalledWith(
         userId,
@@ -806,7 +806,7 @@ describe('TimersService', () => {
         mockDailySessions as any,
       );
 
-      const result = await service.getTimerStats(getStatsDto as any, userId);
+      const result = await service.getTimerStats(getStatsDto, userId);
 
       expect(mockTimerRepository.getStats).toHaveBeenCalledWith(
         userId,
@@ -842,7 +842,7 @@ describe('TimersService', () => {
       mockTimerRepository.getStats.mockResolvedValue(mockStats);
       mockTimerRepository.findByUserIdAndDateRange.mockResolvedValue([]);
 
-      const result = await service.getTimerStats(getStatsDto as any, userId);
+      const result = await service.getTimerStats(getStatsDto, userId);
 
       expect(result.avgSessionDuration).toBe(0);
       expect(result.avgFocusScore).toBe(0);
@@ -870,7 +870,7 @@ describe('TimersService', () => {
       mockTimerRepository.getStats.mockResolvedValue(mockStats);
       mockTimerRepository.findByUserIdAndDateRange.mockResolvedValue([]);
 
-      const result = await service.getTimerStats(getStatsDto as any, userId);
+      const result = await service.getTimerStats(getStatsDto, userId);
 
       // Focus score = (totalWorkSeconds / (totalWorkSeconds + totalPauseSeconds)) * 100
       // = (15000 / (15000 + 300)) * 100 = 98.04

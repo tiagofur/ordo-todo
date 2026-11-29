@@ -4,11 +4,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/database/prisma.service';
 import { JwtService } from '@nestjs/jwt';
-import {
-  createTestUser,
-  cleanupTestData,
-  generateAuthToken,
-} from './helpers';
+import { createTestUser, cleanupTestData, generateAuthToken } from './helpers';
 
 /**
  * E2E Tests for AI credits (ODD 004 S6).

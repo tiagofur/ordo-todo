@@ -57,7 +57,9 @@ describe('AttachmentsService', () => {
           useValue: {
             assertWithinWorkspaceLimit: jest.fn().mockResolvedValue(undefined),
             assertWithinProjectLimit: jest.fn().mockResolvedValue(undefined),
-            assertWithinTaskStorageLimit: jest.fn().mockResolvedValue(undefined),
+            assertWithinTaskStorageLimit: jest
+              .fn()
+              .mockResolvedValue(undefined),
           },
         },
         {

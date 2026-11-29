@@ -62,7 +62,7 @@ export class PrismaChangelogRepository implements IChangelogRepository {
         version: entry.props.version ?? null,
         title: entry.props.title,
         content: entry.props.content,
-        type: entry.props.type as PrismaChangelogType,
+        type: entry.props.type,
         publishedAt: entry.props.publishedAt,
       },
     });
@@ -79,8 +79,7 @@ export class PrismaChangelogRepository implements IChangelogRepository {
     if (data.version !== undefined) updateData.version = data.version;
     if (data.title !== undefined) updateData.title = data.title;
     if (data.content !== undefined) updateData.content = data.content;
-    if (data.type !== undefined)
-      updateData.type = data.type as PrismaChangelogType;
+    if (data.type !== undefined) updateData.type = data.type;
     if (data.publishedAt !== undefined)
       updateData.publishedAt = data.publishedAt;
 
@@ -102,7 +101,7 @@ export class PrismaChangelogRepository implements IChangelogRepository {
       version: prismaEntry.version ?? undefined,
       title: prismaEntry.title,
       content: prismaEntry.content,
-      type: prismaEntry.type as CoreChangelogType,
+      type: prismaEntry.type,
       publishedAt: prismaEntry.publishedAt,
       createdAt: prismaEntry.createdAt,
       updatedAt: prismaEntry.updatedAt,

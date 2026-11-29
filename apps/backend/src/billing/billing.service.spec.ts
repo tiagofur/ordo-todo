@@ -366,7 +366,9 @@ describe('BillingService (ODD 012 S2)', () => {
           },
           {
             provide: PlanLimitsService,
-            useValue: { getEffectivePlanId: jest.fn().mockResolvedValue('free') },
+            useValue: {
+              getEffectivePlanId: jest.fn().mockResolvedValue('free'),
+            },
           },
         ],
       }).compile();

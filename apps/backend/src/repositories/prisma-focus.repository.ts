@@ -54,10 +54,10 @@ export class PrismaFocusRepository implements FocusRepository {
       where: { userId: preferences.userId },
       create: {
         userId: preferences.userId,
-        focusAudio: focusAudio as Prisma.InputJsonValue,
+        focusAudio: focusAudio,
       },
       update: {
-        focusAudio: focusAudio as Prisma.InputJsonValue,
+        focusAudio: focusAudio,
       },
     });
   }

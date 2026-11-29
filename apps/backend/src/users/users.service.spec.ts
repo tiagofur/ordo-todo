@@ -259,10 +259,7 @@ describe('UsersService', () => {
         updatedEntity as any,
       );
 
-      const result = await service.updateProfile(
-        email,
-        updateProfileDto as any,
-      );
+      const result = await service.updateProfile(email, updateProfileDto);
 
       expect(mockUserRepository.updateProps).toHaveBeenCalled();
       expect(result.success).toBe(true);
@@ -293,10 +290,7 @@ describe('UsersService', () => {
         updatedEntity as any,
       );
 
-      const result = await service.updateProfile(
-        email,
-        updateProfileDto as any,
-      );
+      const result = await service.updateProfile(email, updateProfileDto);
 
       expect(result.success).toBe(true);
       expect(result.user.username).toBe('newusername');
@@ -400,7 +394,7 @@ describe('UsersService', () => {
 
       const result = await service.updatePreferences(
         email,
-        updatePreferencesDto as any,
+        updatePreferencesDto,
       );
 
       expect(mockUserRepository.findByEmail).toHaveBeenCalledWith(email);
@@ -446,7 +440,7 @@ describe('UsersService', () => {
 
       const result = await service.updatePreferences(
         email,
-        updatePreferencesDto as any,
+        updatePreferencesDto,
       );
 
       expect(result.success).toBe(true);

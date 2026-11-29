@@ -153,8 +153,7 @@ export class SlackController {
       const user = payload.user as { id?: string } | undefined;
       const channel = payload.channel as { id?: string } | undefined;
       const message = payload.message as
-        | { text?: string; ts?: string }
-        | undefined;
+        { text?: string; ts?: string } | undefined;
       if (team?.id && user?.id && channel?.id && message?.text && message.ts) {
         const result = await this.actions.handleMessageAction({
           teamId: team.id,

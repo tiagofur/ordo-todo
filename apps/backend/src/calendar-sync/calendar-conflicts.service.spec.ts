@@ -55,7 +55,7 @@ describe('CalendarConflictsService', () => {
   it('should report no conflict when neither side changed', async () => {
     mockPrisma.task.findUnique.mockResolvedValue(task);
 
-    const result = await service.detect('user-1', mapping as never, {
+    const result = await service.detect('user-1', mapping, {
       title: 'Write report',
       dueDate: new Date('2026-10-25T15:00:00Z'),
       status: 'TODO',
@@ -74,7 +74,7 @@ describe('CalendarConflictsService', () => {
       updatedAt: new Date('2026-10-19T11:00:00Z'),
     });
 
-    const result = await service.detect('user-1', mapping as never, {
+    const result = await service.detect('user-1', mapping, {
       title: 'Write report',
       dueDate: new Date('2026-10-25T15:00:00Z'),
       status: 'TODO',
@@ -90,7 +90,7 @@ describe('CalendarConflictsService', () => {
   it('should report remote-only change when the event moved', async () => {
     mockPrisma.task.findUnique.mockResolvedValue(task);
 
-    const result = await service.detect('user-1', mapping as never, {
+    const result = await service.detect('user-1', mapping, {
       title: 'Write report (moved)',
       dueDate: new Date('2026-10-25T15:00:00Z'),
       status: 'TODO',
@@ -110,7 +110,7 @@ describe('CalendarConflictsService', () => {
       updatedAt: new Date('2026-10-19T11:00:00Z'),
     });
 
-    const result = await service.detect('user-1', mapping as never, {
+    const result = await service.detect('user-1', mapping, {
       title: 'Write report (moved)',
       dueDate: new Date('2026-10-26T15:00:00Z'),
       status: 'TODO',
@@ -135,7 +135,7 @@ describe('CalendarConflictsService', () => {
       taskId: 'task-1',
       eventId: 'evt-1',
       winner: 'remote',
-    } as never);
+    });
 
     expect(mockPrisma.userIntegration.update).toHaveBeenCalledWith(
       expect.objectContaining({

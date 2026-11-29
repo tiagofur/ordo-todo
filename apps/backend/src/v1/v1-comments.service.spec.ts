@@ -31,7 +31,7 @@ describe('V1CommentsService', () => {
     const result = await service.create('user-123', {
       taskId: 'task-1',
       content: 'API comment',
-    } as never);
+    });
 
     expect(mockCommentsService.create).toHaveBeenCalledWith(
       { taskId: 'task-1', content: 'API comment' },

@@ -63,7 +63,7 @@ describe('WebhooksController', () => {
     await controller.create(user, {
       url: 'https://x.test/h',
       events: [],
-    } as never);
+    });
     await controller.list(user);
     await controller.remove(user, 'sub-1');
     await controller.listDeliveries(user, 'sub-1');

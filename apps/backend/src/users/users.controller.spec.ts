@@ -94,10 +94,7 @@ describe('UsersController', () => {
       const updatedUser = { ...mockUser, ...updateData };
       usersService.updateProfile.mockResolvedValue(updatedUser as any);
 
-      const result = await controller.updateProfile(
-        mockUser,
-        updateData as any,
-      );
+      const result = await controller.updateProfile(mockUser, updateData);
 
       expect(usersService.updateProfile).toHaveBeenCalledWith(
         mockUser.email,

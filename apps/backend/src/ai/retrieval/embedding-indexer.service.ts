@@ -5,11 +5,7 @@ import { LLM_PROVIDER } from '../llm/llm-provider.interface';
 import type { LlmProvider } from '../llm/llm-provider.interface';
 
 export type IndexableContentType =
-  | 'TASK'
-  | 'PROJECT'
-  | 'NOTE'
-  | 'COMMENT'
-  | 'HABIT';
+  'TASK' | 'PROJECT' | 'NOTE' | 'COMMENT' | 'HABIT';
 
 /**
  * MVP single-chunk limit: content is truncated to this many chars before

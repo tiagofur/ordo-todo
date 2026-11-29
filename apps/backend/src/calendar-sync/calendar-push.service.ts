@@ -180,8 +180,8 @@ export class CalendarPushService {
   ): Promise<void> {
     const settings = this.resolveSettings(
       (integration.settings as Record<string, unknown> | null) ?? {},
-      ((task.project?.settings as Record<string, unknown> | null)?.calendar ??
-        {}) as PushSettings,
+      (task.project?.settings as Record<string, unknown> | null)?.calendar ??
+        {},
     );
     const calendarId = settings.calendarId ?? 'primary';
     const api = this.apiFor(integration.provider);

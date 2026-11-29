@@ -121,7 +121,7 @@ export class ChatService {
       context: conversation.props.context ?? null,
       messages: (conversation.props.messages || []).map((m) => ({
         id: m.id as string,
-        role: m.role as 'USER' | 'ASSISTANT' | 'SYSTEM',
+        role: m.role,
         content: m.content,
         metadata: m.metadata as
           | {

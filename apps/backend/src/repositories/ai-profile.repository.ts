@@ -46,12 +46,11 @@ export class PrismaAIProfileRepository implements AIProfileRepository {
       user: {
         connect: { id: profile.props.userId },
       },
-      peakHours: profile.props.peakHours as Prisma.InputJsonValue,
-      peakDays: profile.props.peakDays as Prisma.InputJsonValue,
+      peakHours: profile.props.peakHours,
+      peakDays: profile.props.peakDays,
       avgTaskDuration: profile.props.avgTaskDuration,
       completionRate: profile.props.completionRate,
-      categoryPreferences: profile.props
-        .categoryPreferences as Prisma.InputJsonValue,
+      categoryPreferences: profile.props.categoryPreferences,
     };
 
     const saved = await this.prisma.aIProfile.upsert({
@@ -73,12 +72,11 @@ export class PrismaAIProfileRepository implements AIProfileRepository {
     const updated = await this.prisma.aIProfile.update({
       where: { id: profile.id as string },
       data: {
-        peakHours: profile.props.peakHours as Prisma.InputJsonValue,
-        peakDays: profile.props.peakDays as Prisma.InputJsonValue,
+        peakHours: profile.props.peakHours,
+        peakDays: profile.props.peakDays,
         avgTaskDuration: profile.props.avgTaskDuration,
         completionRate: profile.props.completionRate,
-        categoryPreferences: profile.props
-          .categoryPreferences as Prisma.InputJsonValue,
+        categoryPreferences: profile.props.categoryPreferences,
       },
     });
 

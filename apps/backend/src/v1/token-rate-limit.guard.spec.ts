@@ -7,9 +7,7 @@ describe('TokenRateLimitGuard', () => {
     increment: jest.fn(),
   };
 
-  const guard = new TokenRateLimitGuard(
-    mockStorage as unknown as ThrottlerStorage,
-  );
+  const guard = new TokenRateLimitGuard(mockStorage);
 
   afterEach(() => {
     jest.clearAllMocks();

@@ -68,7 +68,7 @@ export class CalendarPullService {
         continue;
       }
       result.integrations += 1;
-      const partial = await this.pullIntegration(userId, integration as never);
+      const partial = await this.pullIntegration(userId, integration);
       result.blocks += partial.blocks;
       result.tasks += partial.tasks;
     }
@@ -152,7 +152,7 @@ export class CalendarPullService {
           title: event.title,
           projectId: settings.importProjectId,
           description: `Imported from calendar event on ${event.startAt.toISOString()}`,
-        } as never);
+        });
         tasks += 1;
       }
     }

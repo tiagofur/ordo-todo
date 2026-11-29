@@ -131,10 +131,7 @@ describe('NotesController', () => {
         meta: { total: 2, page: 0, limit: 20, totalPages: 1 },
       } as any);
 
-      const result = await controller.findAll(
-        { workspaceId } as any,
-        mockRequestUser,
-      );
+      const result = await controller.findAll({ workspaceId }, mockRequestUser);
 
       expect(notesService.findAll).toHaveBeenCalledWith(
         workspaceId,
@@ -153,12 +150,9 @@ describe('NotesController', () => {
       notesService.findAll.mockResolvedValue({
         data: [],
         meta: { total: 0, page: 0, limit: 20, totalPages: 0 },
-      } as any);
+      });
 
-      const result = await controller.findAll(
-        { workspaceId } as any,
-        mockRequestUser,
-      );
+      const result = await controller.findAll({ workspaceId }, mockRequestUser);
 
       expect(notesService.findAll).toHaveBeenCalledWith(
         workspaceId,

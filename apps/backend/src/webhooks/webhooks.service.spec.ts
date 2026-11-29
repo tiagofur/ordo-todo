@@ -62,7 +62,7 @@ describe('WebhooksService', () => {
       const result = await service.create('user-123', {
         url: 'https://receiver.test/hooks/ordo',
         events: ['task.created', 'task.completed'],
-      } as never);
+      });
 
       expect(result.secret).toMatch(/^ordo_whsec_/);
       expect(result.url).toBe('https://receiver.test/hooks/ordo');
@@ -78,14 +78,14 @@ describe('WebhooksService', () => {
         service.create('user-123', {
           url: 'http://receiver.test/hooks',
           events: ['task.created'],
-        } as never),
+        }),
       ).rejects.toThrow(BadRequestException);
 
       await expect(
         service.create('user-123', {
           url: 'https://receiver.test/hooks',
           events: ['task.exploded'],
-        } as never),
+        }),
       ).rejects.toThrow(BadRequestException);
 
       expect(

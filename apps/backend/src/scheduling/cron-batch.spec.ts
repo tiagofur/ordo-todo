@@ -3,10 +3,7 @@ import {
   SkipOnOverlap,
   forEachUserBatched,
 } from './cron-batch';
-import {
-  setCronLockBackend,
-  type CronLockBackend,
-} from './distributed-lock';
+import { setCronLockBackend, type CronLockBackend } from './distributed-lock';
 import { PrismaService } from '../database/prisma.service';
 
 afterEach(() => {
