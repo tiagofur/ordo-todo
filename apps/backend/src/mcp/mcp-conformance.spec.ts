@@ -20,6 +20,8 @@ import { TagsService } from '../tags/tags.service';
 import { ProjectsService } from '../projects/projects.service';
 import { WorkflowsService } from '../workflows/workflows.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service';
 import { MeetingAssistantService } from '../meetings/meeting-assistant.service';
 import { PrismaService } from '../database/prisma.service';
 import { AuthAuditService } from '../auth/auth-audit.service';
@@ -84,6 +86,8 @@ describe('MCP permission conformance (S4/S5)', () => {
         { provide: ProjectsService, useValue: {} },
         { provide: WorkflowsService, useValue: {} },
         { provide: AnalyticsService, useValue: {} },
+        { provide: NotificationsService, useValue: {} },
+        { provide: CustomFieldsService, useValue: {} },
         {
           provide: PrismaService,
           useValue: { user: { findUnique: jest.fn() } },

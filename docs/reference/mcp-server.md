@@ -135,7 +135,7 @@ re-register.
 
 ## Tool catalog
 
-81 tools. Reads need `read`; mutations need the write scope shown.
+91 tools. Reads need `read`; mutations need the write scope shown.
 All tools scope operations to the token owner (see Permissions).
 
 | Tool | Scope | Arguments | Does |
@@ -155,7 +155,7 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_workspace_invitation_cancel` | `workspaces:write` | `workspaceId`*, `invitationId`* | Cancel a PENDING invitation (OWNER/ADMIN) |
 | `ordo_workspace_audit` | `read` | `workspaceId`*, `limit?`, `offset?` | Workspace audit trail (OWNER/ADMIN) |
 | `ordo_task_list` | `read` | `projectId?`, `workspaceId?`, `due?` (today/overdue/week), `status?`, `priority?`, `assignedToMe?`, `includeCompleted?` | List my tasks with project/workspace names (completed hidden unless `includeCompleted`) |
-| `ordo_task_create` | `tasks:write` | `title`*, `projectId`*, `description?`, `priority?`, `dueDate?` (ISO), `recurrence?` {pattern, interval?, daysOfWeek?, dayOfMonth?, endDate?} | Create a task (owner forced to caller); a recurrence regenerates it on completion |
+| `ordo_task_create` | `tasks:write` | `title`*, `projectId?` (omit → EXPRESS task, personal), `description?`, `priority?`, `dueDate?` (ISO), `recurrence?` {pattern, interval?, daysOfWeek?, dayOfMonth?, endDate?} | Create a task (owner forced to caller); a recurrence regenerates it on completion |
 | `ordo_task_get` | `read` | `id`* | Get a task by id |
 | `ordo_task_update` | `tasks:write` | `id`*, `title?`, `description?`, `priority?`, `status?`, `dueDate?`, `doDate?` (ISO; `""` clears), `projectId?` (move) | Update a task I own or move it to another project |
 | `ordo_task_delete` | `tasks:write` | `id`* | Permanently delete a task I own (destructive) |
@@ -192,7 +192,7 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_key_result_update` | `tasks:write` | `keyResultId`*, `title?`, `currentValue?`, `targetValue?`, `startValue?`, `unit?`, `description?` | Update a key result (`currentValue` drives objective progress) |
 | `ordo_key_result_task_add` | `tasks:write` | `keyResultId`*, `taskId`*, `weight?` (0.1–10) | Link a task to a key result |
 | `ordo_key_result_task_remove` | `tasks:write` | `keyResultId`*, `taskId`* | Unlink a task from a key result |
-| `ordo_me` | `read` | — | Token owner identity |
+| `ordo_me` | `read` | — | Token owner identity (id, email, username, name, image, timezone, locale) |
 | `ordo_day_plan` | `read` | — | Today's plan: blocks, frozen tasks, pending changes, risk alerts (may generate a new proposal) |
 | `ordo_timer_active` | `read` | — | Currently running session (task title, type, elapsed seconds, paused) or `{active: false}` |
 | `ordo_timer_start` | `tasks:write` | `taskId?`, `type?` (WORK/SHORT_BREAK/LONG_BREAK/CONTINUOUS) | Start tracking time (stops any previous session as interrupted; verifies task access: owner, assignee or workspace member) |
@@ -202,6 +202,8 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_note_list` | `read` | `workspaceId`*, `search?`, `limit?` (1–100) | Search/list workspace notes (membership required) |
 | `ordo_note_get` | `read` | `id`* | Get a note (author or member) |
 | `ordo_note_create` | `tasks:write` | `workspaceId`*, `content`*, `color?` | Create a sticky note (author = caller) |
+| `ordo_note_update` | `tasks:write` | `noteId`*, `content?`, `color?`, `x?`, `y?`, `width?`, `height?` | Update a note I authored (author-only) |
+| `ordo_note_delete` | `tasks:write` | `noteId`* | Delete a note I authored (author-only; destructive) |
 | `ordo_habit_list` | `read` | `includeArchived?` | All habits with schedule and state |
 | `ordo_habit_create` | `tasks:write` | `name`*, `description?`, `frequency?`, `targetDaysOfWeek?`, `targetCount?`, `timeOfDay?`, `preferredTime?` | Create a habit (owner = caller) |
 | `ordo_tag_list` | `read` | `workspaceId`* | List workspace tags (membership required) |
@@ -212,6 +214,14 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_meeting_analyze` | `read` | `transcript`*, `meetingTitle?`, `participants?`, `durationMinutes?`, `projectContext?` | AI analysis: summary, action items, decisions, topics (no persistence) |
 | `ordo_meeting_save` | `tasks:write` | `title`*, `date`*, `durationMinutes`*, `transcript?`, `projectId?` (workspace MEMBER+), `analysis?` {summary?, keyPoints?, actionItems? [{title, priority, …}], decisions? [string], sentiment?, followUpRequired?} | Save a meeting record (analysis stored as a full MeetingAnalysis) |
 | `ordo_meeting_tasks_convert` | `tasks:write` | `actionItems`* [{title, priority, description?, assignee?, dueDate?, context?}], `projectId?`, `autoAssign?` | Turn action items into real tasks |
+| `ordo_notifications` | `read` | `limit?` (1–50), `unreadOnly?` | My notifications digest + unread count |
+| `ordo_notification_read` | `tasks:write` | `notificationId`* | Mark one of my notifications read |
+| `ordo_notification_read_all` | `tasks:write` | — | Mark all my notifications read |
+| `ordo_search_ask` | `read` | `question`* | AI natural-language answer over my data (responds in Spanish) |
+| `ordo_custom_fields_list` | `read` | `projectId`* | Custom field definitions of a project |
+| `ordo_custom_field_create` | `tasks:write` | `projectId`*, `name`*, `type`* (TEXT/NUMBER/SELECT/MULTI_SELECT/DATE/URL/EMAIL/CHECKBOX), `description?`, `options?`, `isRequired?`, `position?` | Define a custom field (workspace MEMBER+) |
+| `ordo_task_custom_values_get` | `read` | `taskId`* | Custom values set on a task |
+| `ordo_task_custom_values_set` | `tasks:write` | `taskId`*, `values`* [{fieldId, value}] | Upsert custom values (validated per type; workspace MEMBER+) |
 | `ordo_comment_list` | `read` | `taskId`* | Comments of a task (task access required) |
 | `ordo_workspace_members` | `read` | `workspaceId`* | Members of a workspace I belong to (userId, name, role) |
 | `ordo_workspace_invite` | `workspaces:write` | `workspaceId`*, `email`*, `role?` (ADMIN/MEMBER/VIEWER) | Invite by email (sends the invitation email; OWNER/ADMIN) |

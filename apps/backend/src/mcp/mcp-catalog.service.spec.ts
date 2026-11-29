@@ -17,6 +17,8 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { ProjectsService } from '../projects/projects.service';
 import { WorkflowsService } from '../workflows/workflows.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { CustomFieldsService } from '../custom-fields/custom-fields.service';
 import { TimersService } from '../timers/timers.service';
 import { NotesService } from '../notes/notes.service';
 import { TagsService } from '../tags/tags.service';
@@ -115,6 +117,16 @@ const EXPECTED_TOOLS = [
   'ordo_meeting_analyze',
   'ordo_meeting_save',
   'ordo_meeting_tasks_convert',
+  'ordo_note_update',
+  'ordo_note_delete',
+  'ordo_notifications',
+  'ordo_notification_read',
+  'ordo_notification_read_all',
+  'ordo_search_ask',
+  'ordo_custom_fields_list',
+  'ordo_custom_field_create',
+  'ordo_task_custom_values_get',
+  'ordo_task_custom_values_set',
 ];
 
 describe('McpCatalogService (against official SDK client)', () => {
@@ -180,6 +192,9 @@ describe('McpCatalogService (against official SDK client)', () => {
   };
   const mockSearch = {
     search: jest.fn().mockResolvedValue({ results: [], totalCount: 0 }),
+    ask: jest
+      .fn()
+      .mockResolvedValue({ answer: 'Tienes 3 tareas hoy', type: 'count' }),
   };
   const mockHabits = {
     findForToday: jest.fn().mockResolvedValue([]),
@@ -222,6 +237,43 @@ describe('McpCatalogService (against official SDK client)', () => {
     }),
     linkTask: jest.fn().mockResolvedValue({ success: true }),
     unlinkTask: jest.fn().mockResolvedValue({ success: true }),
+  };
+  const mockNotifications = {
+    findAll: jest.fn().mockResolvedValue([
+      {
+        id: 'notif-1',
+        type: 'TASK_ASSIGNED',
+        title: 'Nueva tarea',
+        message: 'Te asignaron algo',
+        isRead: false,
+        createdAt: new Date('2026-11-29T10:00:00.000Z'),
+      },
+    ]),
+    getUnreadCount: jest.fn().mockResolvedValue(1),
+    markAsRead: jest.fn().mockResolvedValue({ id: 'notif-1', isRead: true }),
+    markAllAsRead: jest.fn().mockResolvedValue({ count: 1 }),
+  };
+  const mockCustomFields = {
+    getProjectCustomFields: jest.fn().mockResolvedValue([
+      {
+        id: 'cf-1',
+        name: 'Sprint',
+        type: 'NUMBER',
+        description: null,
+        options: null,
+        isRequired: false,
+        position: 0,
+      },
+    ]),
+    createCustomField: jest
+      .fn()
+      .mockResolvedValue({ id: 'cf-9', name: 'Sprint', type: 'NUMBER' }),
+    getTaskCustomValues: jest
+      .fn()
+      .mockResolvedValue([{ fieldId: 'cf-1', value: '12' }]),
+    setTaskCustomValues: jest
+      .fn()
+      .mockResolvedValue([{ fieldId: 'cf-1', value: '12' }]),
   };
   const mockAnalytics = {
     getDashboardStats: jest
@@ -316,6 +368,13 @@ describe('McpCatalogService (against official SDK client)', () => {
     findAll: jest.fn().mockResolvedValue({ data: [], meta: { total: 0 } }),
     findOne: jest.fn().mockResolvedValue({ id: 'note-1' }),
     create: jest.fn().mockResolvedValue({ id: 'note-9' }),
+    update: jest.fn().mockResolvedValue({
+      id: 'note-1',
+      props: { content: 'Actualizada' },
+    }),
+    remove: jest
+      .fn()
+      .mockResolvedValue({ id: 'note-1', deletedAt: new Date() }),
   };
   const mockTags = {
     findAll: jest.fn().mockResolvedValue([]),
@@ -467,6 +526,8 @@ describe('McpCatalogService (against official SDK client)', () => {
         { provide: ProjectsService, useValue: mockProjectsService },
         { provide: WorkflowsService, useValue: mockWorkflowsService },
         { provide: AnalyticsService, useValue: mockAnalytics },
+        { provide: NotificationsService, useValue: mockNotifications },
+        { provide: CustomFieldsService, useValue: mockCustomFields },
         { provide: AuthAuditService, useValue: mockAudit },
         {
           provide: TasksService,
@@ -1977,6 +2038,204 @@ describe('McpCatalogService (against official SDK client)', () => {
       expect(result.isError).toBe(true);
       expect(JSON.stringify(result.content)).toContain('projects:write');
       expect(mockProjectsService.complete).not.toHaveBeenCalled();
+    });
+  });
+
+  // Tranche E: notes author tools, notifications digest, NL search and
+  // custom fields.
+  describe('tranche E tools', () => {
+    it('updates and deletes a note as its author', async () => {
+      const updated = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_note_update',
+            arguments: { noteId: 'note-1', content: 'Actualizada' },
+          }),
+      );
+      expect(mockNotes.update).toHaveBeenCalledWith(
+        'note-1',
+        { content: 'Actualizada' },
+        'user-123',
+      );
+      expect(payloadOf(updated).props.content).toBe('Actualizada');
+
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_note_delete',
+            arguments: { noteId: 'note-1' },
+          }),
+      );
+      expect(mockNotes.remove).toHaveBeenCalledWith('note-1', 'user-123');
+    });
+
+    it('returns the notification digest with unread count', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_notifications',
+            arguments: { limit: 5 },
+          }),
+      );
+
+      const payload = payloadOf(result);
+      expect(payload.unreadCount).toBe(1);
+      expect(payload.notifications[0]).toEqual(
+        expect.objectContaining({ id: 'notif-1', isRead: false }),
+      );
+    });
+
+    it('marks one and all notifications read (audit-logged)', async () => {
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_notification_read',
+            arguments: { notificationId: 'notif-1' },
+          }),
+      );
+      expect(mockNotifications.markAsRead).toHaveBeenCalledWith(
+        'notif-1',
+        'user-123',
+      );
+
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_notification_read_all',
+            arguments: {},
+          }),
+      );
+      expect(mockNotifications.markAllAsRead).toHaveBeenCalledWith('user-123');
+      expect(mockAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            tool: 'ordo_notification_read_all',
+          }),
+        }),
+      );
+    });
+
+    it('answers a natural-language question without persisting', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_search_ask',
+            arguments: { question: '¿cuántas tareas tengo hoy?' },
+          }),
+      );
+      expect(mockSearch.ask).toHaveBeenCalledWith(
+        'user-123',
+        '¿cuántas tareas tengo hoy?',
+      );
+      expect(payloadOf(result).answer).toContain('3 tareas');
+    });
+
+    it('lists project custom fields behind a membership check', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_custom_fields_list',
+            arguments: { projectId: 'proj-1' },
+          }),
+      );
+      expect(mockCustomFields.getProjectCustomFields).toHaveBeenCalledWith(
+        'proj-1',
+      );
+      expect(payloadOf(result).fields[0]).toEqual(
+        expect.objectContaining({ name: 'Sprint' }),
+      );
+    });
+
+    it('denies custom field creation to workspace VIEWERs', async () => {
+      mockPrisma.project.findUnique.mockResolvedValue({
+        workspaceId: 'ws-1',
+      });
+      mockPrisma.workspaceMember.findUnique.mockResolvedValueOnce({
+        id: 'm-1',
+        role: 'VIEWER',
+      });
+
+      const result = await runWithMcpContext(
+        { userId: 'viewer', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_custom_field_create',
+            arguments: { projectId: 'proj-1', name: 'X', type: 'TEXT' },
+          }),
+      );
+      expect(result.isError).toBe(true);
+      expect(mockCustomFields.createCustomField).not.toHaveBeenCalled();
+    });
+
+    it('surfaces the author-only refusal on note update', async () => {
+      mockNotes.update.mockRejectedValueOnce(
+        new ForbiddenException('Only the note author can update it'),
+      );
+
+      const result = await runWithMcpContext(
+        { userId: 'intruder', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_note_update',
+            arguments: { noteId: 'note-1', content: 'hack' },
+          }),
+      );
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain('note author');
+    });
+
+    it('creates a field and sets task values with MEMBER gate', async () => {
+      const created = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_custom_field_create',
+            arguments: { projectId: 'proj-1', name: 'Sprint', type: 'NUMBER' },
+          }),
+      );
+      expect(payloadOf(created).id).toBe('cf-9');
+
+      mockPrisma.task.findUnique.mockResolvedValue({
+        project: { workspaceId: 'ws-1' },
+      });
+
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_task_custom_values_set',
+            arguments: {
+              taskId: 'task-1',
+              values: [{ fieldId: 'cf-1', value: '12' }],
+            },
+          }),
+      );
+      expect(mockCustomFields.setTaskCustomValues).toHaveBeenCalledWith(
+        'task-1',
+        [{ fieldId: 'cf-1', value: '12' }],
+      );
+    });
+
+    it('creates an express task without projectId', async () => {
+      await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_task_create',
+            arguments: { title: 'Idea rápida' },
+          }),
+      );
+      expect(mockV1Tasks.create).toHaveBeenCalledWith(
+        'user-123',
+        expect.objectContaining({ title: 'Idea rápida' }),
+      );
     });
   });
 
