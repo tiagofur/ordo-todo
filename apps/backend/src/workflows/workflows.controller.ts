@@ -20,14 +20,24 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { WorkflowGuard } from '../common/guards/workflow.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { MemberRole } from '@prisma/client';
 import { WorkflowsService } from './workflows.service';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { UpdateWorkflowDto } from './dto/update-workflow.dto';
 
+/**
+ * All routes are workspace-scoped: the WorkflowGuard resolves the
+ * workspace (from body/query on POST and list, from the workflow on
+ * :id routes) and enforces the @Roles below. DELETE /workflows/:id
+ * used to hard-cascade every project (and its tasks) in ANY workspace
+ * to any authenticated user.
+ */
 @ApiTags('Workflows')
 @ApiBearerAuth()
 @Controller('workflows')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, WorkflowGuard)
 export class WorkflowsController {
   constructor(private readonly workflowsService: WorkflowsService) {}
 
@@ -37,6 +47,7 @@ export class WorkflowsController {
    */
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN, MemberRole.MEMBER)
   @ApiOperation({
     summary: 'Create a new workflow',
     description:
@@ -73,6 +84,12 @@ export class WorkflowsController {
    * Can filter by workspace
    */
   @Get()
+  @Roles(
+    MemberRole.OWNER,
+    MemberRole.ADMIN,
+    MemberRole.MEMBER,
+    MemberRole.VIEWER,
+  )
   @ApiOperation({
     summary: 'Get all workflows',
     description:
@@ -126,6 +143,12 @@ export class WorkflowsController {
    * Get a single workflow by ID
    */
   @Get(':id')
+  @Roles(
+    MemberRole.OWNER,
+    MemberRole.ADMIN,
+    MemberRole.MEMBER,
+    MemberRole.VIEWER,
+  )
   @ApiOperation({
     summary: 'Get workflow by ID',
     description:
@@ -165,6 +188,7 @@ export class WorkflowsController {
    * Requires OWNER or ADMIN role
    */
   @Put(':id')
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN)
   @ApiOperation({
     summary: 'Update workflow',
     description:
@@ -213,6 +237,7 @@ export class WorkflowsController {
    */
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN)
   @ApiOperation({
     summary: 'Delete workflow',
     description:

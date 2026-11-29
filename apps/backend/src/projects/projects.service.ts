@@ -135,6 +135,12 @@ export class ProjectsService {
   }
 
   async update(id: string, updateProjectDto: UpdateProjectDto) {
+    const existing = await this.projectRepository.findById(id);
+    if (!existing) {
+      throw new NotFoundException('Project not found');
+    }
+    this.assertNotTrashed(existing);
+
     const updateProjectUseCase = new UpdateProjectUseCase(
       this.projectRepository,
     );
@@ -147,8 +153,26 @@ export class ProjectsService {
     return project.props;
   }
 
+  /**
+   * Lifecycle actions on a soft-deleted project used to pass (archive
+   * toggling inside the trash, re-deleting, editing). The trash is a
+   * resting state: restore first, then act (#545 sibling fix).
+   */
+  private assertNotTrashed(project: { props: { isDeleted: boolean } }): void {
+    if (project.props.isDeleted) {
+      throw new BadRequestException(
+        'Project is in the trash; restore it first',
+      );
+    }
+  }
+
   async archive(id: string) {
     this.logger.log(`Archiving project: ${id}`);
+    const existing = await this.projectRepository.findById(id);
+    if (!existing) {
+      throw new NotFoundException('Project not found');
+    }
+    this.assertNotTrashed(existing);
     const archiveProjectUseCase = new ArchiveProjectUseCase(
       this.projectRepository,
     );
@@ -173,6 +197,7 @@ export class ProjectsService {
     if (!project) {
       throw new NotFoundException('Project not found');
     }
+    this.assertNotTrashed(project);
 
     // Use the complete method from the entity
     const completedProject = project.complete();
@@ -198,6 +223,12 @@ export class ProjectsService {
   }
 
   async remove(id: string) {
+    const existing = await this.projectRepository.findById(id);
+    if (!existing) {
+      throw new NotFoundException('Project not found');
+    }
+    this.assertNotTrashed(existing);
+
     const softDeleteProjectUseCase = new SoftDeleteProjectUseCase(
       this.projectRepository,
     );

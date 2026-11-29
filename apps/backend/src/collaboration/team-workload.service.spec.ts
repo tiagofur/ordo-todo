@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ForbiddenException } from '@nestjs/common';
+import { PrismaService } from '../database/prisma.service';
 import { TeamWorkloadService } from './team-workload.service';
 import type {
   ICollaborationRepository,
@@ -63,6 +65,14 @@ describe('TeamWorkloadService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        {
+          provide: PrismaService,
+          useValue: {
+            workspaceMember: {
+              findUnique: jest.fn().mockResolvedValue({ id: 'm-1' }),
+            },
+          },
+        },
         TeamWorkloadService,
         { provide: 'CollaborationRepository', useValue: mockRepository },
       ],
@@ -88,10 +98,10 @@ describe('TeamWorkloadService', () => {
   });
 
   describe('getMemberWorkload', () => {
-    it('should return member workload without workspace filter', async () => {
+    it('returns own workload without a workspace for the requester', async () => {
       repository.getMemberWorkload.mockResolvedValue(mockMemberWorkload);
 
-      const result = await service.getMemberWorkload('user-123');
+      const result = await service.getMemberWorkload('user-123', 'user-123');
 
       expect(repository.getMemberWorkload).toHaveBeenCalledWith(
         'user-123',
@@ -100,16 +110,31 @@ describe('TeamWorkloadService', () => {
       expect(result).toEqual(mockMemberWorkload);
     });
 
-    it('should return member workload with workspace filter', async () => {
+    it('returns member workload with workspace filter for a member requester', async () => {
       repository.getMemberWorkload.mockResolvedValue(mockMemberWorkload);
 
-      const result = await service.getMemberWorkload('user-123', 'ws-123');
+      const result = await service.getMemberWorkload(
+        'user-123',
+        'requester-1',
+        'ws-123',
+      );
 
       expect(repository.getMemberWorkload).toHaveBeenCalledWith(
         'user-123',
         'ws-123',
       );
       expect(result).toEqual(mockMemberWorkload);
+    });
+
+    it('refuses another member workload outside shared workspaces', async () => {
+      (service as any).prisma.workspaceMember.findUnique.mockResolvedValueOnce(
+        null,
+      );
+
+      await expect(
+        service.getMemberWorkload('user-123', 'intruder', 'ws-123'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(repository.getMemberWorkload).not.toHaveBeenCalled();
     });
   });
 

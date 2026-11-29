@@ -394,7 +394,27 @@ export class WorkspacesService {
    * @param addMemberDto - Member data (userId and optional role)
    * @returns The created or existing workspace member
    */
+
+  /**
+   * Soft-deleted workspaces are hidden from the app; administering
+   * them (members, invitations, settings, audit) from either transport
+   * was possible because no layer checked isDeleted (#545).
+   */
+  private async assertNotDeleted(workspaceId: string): Promise<void> {
+    const workspace = await this.prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { isDeleted: true },
+    });
+    if (workspace?.isDeleted) {
+      throw new NotFoundException(
+        'Workspace is in the trash; restore it first',
+      );
+    }
+  }
+
   async addMember(workspaceId: string, addMemberDto: AddMemberDto) {
+    await this.assertNotDeleted(workspaceId);
+
     const addMemberToWorkspaceUseCase = new AddMemberToWorkspaceUseCase(
       this.workspaceRepository,
     );
@@ -424,6 +444,7 @@ export class WorkspacesService {
    * @throws Error if workspace not found, user not a member, or attempting to remove owner
    */
   async removeMember(workspaceId: string, userId: string) {
+    await this.assertNotDeleted(workspaceId);
     const removeMemberFromWorkspaceUseCase =
       new RemoveMemberFromWorkspaceUseCase(this.workspaceRepository);
     await removeMemberFromWorkspaceUseCase.execute(workspaceId, userId);
@@ -453,6 +474,7 @@ export class WorkspacesService {
     targetUserId: string,
     role: 'ADMIN' | 'MEMBER' | 'VIEWER',
   ) {
+    await this.assertNotDeleted(workspaceId);
     const newRole = this.mapStringToMemberRole(role);
     if (!newRole) {
       throw new BadRequestException(`Invalid role: ${role}`);
@@ -498,6 +520,7 @@ export class WorkspacesService {
     requesterId: string,
     invitationId: string,
   ) {
+    await this.assertNotDeleted(workspaceId);
     const cancelInvitationUseCase = new CancelInvitationUseCase(
       this.invitationRepository,
     );
@@ -530,6 +553,7 @@ export class WorkspacesService {
    * ownership-transfer flow exists.
    */
   async leaveWorkspace(workspaceId: string, userId: string) {
+    await this.assertNotDeleted(workspaceId);
     const leaveWorkspaceUseCase = new LeaveWorkspaceUseCase(
       this.workspaceRepository,
     );
@@ -572,6 +596,7 @@ export class WorkspacesService {
     email: string,
     role: Exclude<MemberRole, MemberRole.OWNER>,
   ) {
+    await this.assertNotDeleted(workspaceId);
     const inviteMemberUseCase = new InviteMemberUseCase(
       this.workspaceRepository,
       this.invitationRepository,
@@ -700,6 +725,16 @@ export class WorkspacesService {
 
       const workspaceId = matchedInvitation.props.workspaceId;
 
+      // Joining a workspace that is sitting in the trash must fail —
+      // the invitation stays pending and works again after a restore.
+      const target = await this.prisma.workspace.findUnique({
+        where: { id: workspaceId },
+        select: { isDeleted: true },
+      });
+      if (target?.isDeleted) {
+        throw new NotFoundException('This workspace is currently unavailable');
+      }
+
       await acceptInvitationUseCase.execute(token, userId);
 
       // Log invitation acceptance
@@ -731,6 +766,7 @@ export class WorkspacesService {
    * @returns Array of workspace members with user information
    */
   async getMembers(workspaceId: string) {
+    await this.assertNotDeleted(workspaceId);
     // Get workspace to find owner
     const workspace = await this.workspaceRepository.findById(workspaceId);
     if (!workspace) {
@@ -836,6 +872,7 @@ export class WorkspacesService {
   }
 
   async getInvitations(workspaceId: string) {
+    await this.assertNotDeleted(workspaceId);
     const invitations =
       await this.invitationRepository.findByWorkspaceId(workspaceId);
     return invitations.map((i) => i.props);
@@ -844,6 +881,7 @@ export class WorkspacesService {
   // ============ WORKSPACE SETTINGS ============
 
   async getSettings(workspaceId: string) {
+    await this.assertNotDeleted(workspaceId);
     const getSettingsUseCase = new GetWorkspaceSettingsUseCase(
       this.settingsRepository,
     );
@@ -861,6 +899,7 @@ export class WorkspacesService {
       locale?: string;
     },
   ) {
+    await this.assertNotDeleted(workspaceId);
     const updateSettingsUseCase = new UpdateWorkspaceSettingsUseCase(
       this.settingsRepository,
     );
@@ -881,6 +920,7 @@ export class WorkspacesService {
   // ============ AUDIT LOGS ============
 
   async getAuditLogs(workspaceId: string, limit?: number, offset?: number) {
+    await this.assertNotDeleted(workspaceId);
     const getAuditLogsUseCase = new GetWorkspaceAuditLogsUseCase(
       this.auditLogRepository,
     );

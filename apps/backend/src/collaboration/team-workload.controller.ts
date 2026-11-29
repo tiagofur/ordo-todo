@@ -166,8 +166,13 @@ export class TeamWorkloadController {
   async getMemberWorkload(
     @Param('userId') userId: string,
     @Query('workspaceId') workspaceId?: string,
+    @CurrentUser() user?: RequestUser,
   ) {
-    return this.workloadService.getMemberWorkload(userId, workspaceId);
+    return this.workloadService.getMemberWorkload(
+      userId,
+      user!.id,
+      workspaceId,
+    );
   }
 
   /**
@@ -221,7 +226,11 @@ export class TeamWorkloadController {
     @CurrentUser() user: RequestUser,
     @Query('workspaceId') workspaceId?: string,
   ) {
-    return this.workloadService.getMemberWorkload(user.id, workspaceId);
+    return this.workloadService.getMemberWorkload(
+      user.id,
+      user.id,
+      workspaceId,
+    );
   }
 
   /**
@@ -300,6 +309,6 @@ export class TeamWorkloadController {
     @Param('workspaceId') workspaceId: string,
     @CurrentUser() user: RequestUser,
   ) {
-    return this.workloadService.getBalancingSuggestions(workspaceId);
+    return this.workloadService.getBalancingSuggestions(workspaceId, user.id);
   }
 }

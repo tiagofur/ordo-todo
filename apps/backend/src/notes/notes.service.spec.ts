@@ -33,12 +33,12 @@ describe('NotesService', () => {
   let noteRepository: jest.Mocked<NoteRepository>;
 
   const mockNoteRepository = {
+    findWorkspaceMember: jest.fn().mockResolvedValue({ id: 'm-1' }),
     save: jest.fn(),
     findById: jest.fn(),
     findByWorkspaceId: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
-    findWorkspaceMember: jest.fn(),
   };
 
   beforeEach(async () => {

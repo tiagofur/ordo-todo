@@ -24,6 +24,8 @@ import {
   SetMultipleCustomFieldValuesDto,
 } from './dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { MemberRole } from '@prisma/client';
 import { CustomFieldGuard } from '../common/guards/custom-field.guard';
 
 @ApiTags('CustomFields')
@@ -91,6 +93,7 @@ export class CustomFieldsController {
    * Create a new custom field for a project
    */
   @Post('projects/:projectId/custom-fields')
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN, MemberRole.MEMBER)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Create custom field',
@@ -135,6 +138,7 @@ export class CustomFieldsController {
    * Update a custom field
    */
   @Patch('custom-fields/:id')
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN, MemberRole.MEMBER)
   @ApiOperation({
     summary: 'Update custom field',
     description:
@@ -178,6 +182,7 @@ export class CustomFieldsController {
    * Delete a custom field
    */
   @Delete('custom-fields/:id')
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN, MemberRole.MEMBER)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Delete custom field',
@@ -257,6 +262,7 @@ export class CustomFieldsController {
    * Set custom field values for a task
    */
   @Patch('tasks/:taskId/custom-values')
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN, MemberRole.MEMBER)
   @ApiOperation({
     summary: 'Set custom field values for a task',
     description:
