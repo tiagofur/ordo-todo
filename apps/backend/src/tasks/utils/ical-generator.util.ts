@@ -21,7 +21,10 @@ export function generateIcsFeed(
   calendarName = 'Ordo Tasks',
 ): string {
   const formatUtc = (date: Date) => {
-    return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    return date
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}/, '');
   };
 
   const formatDateOnly = (date: Date) => {

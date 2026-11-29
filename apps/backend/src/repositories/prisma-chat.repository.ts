@@ -126,7 +126,7 @@ export class PrismaChatRepository implements IChatRepository {
         data: {
           id: message.id as string,
           conversationId: message.props.conversationId,
-          role: message.props.role as PrismaChatRole,
+          role: message.props.role,
           content: message.props.content,
           metadata: message.props.metadata as Prisma.InputJsonValue,
         },
@@ -189,7 +189,7 @@ export class PrismaChatRepository implements IChatRepository {
     return new ChatMessage({
       id: prismaMsg.id,
       conversationId: prismaMsg.conversationId,
-      role: prismaMsg.role as any,
+      role: prismaMsg.role,
       content: prismaMsg.content,
       metadata: prismaMsg.metadata as any,
       createdAt: prismaMsg.createdAt,

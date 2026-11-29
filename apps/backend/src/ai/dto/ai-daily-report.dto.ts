@@ -5,7 +5,7 @@ export type DailyReportKind = (typeof DAILY_REPORT_KINDS)[number];
 
 export class AIDailyReportDto {
   @IsString()
-  @IsIn(DAILY_REPORT_KINDS as unknown as string[])
+  @IsIn(DAILY_REPORT_KINDS)
   kind: DailyReportKind;
 
   @IsDateString()

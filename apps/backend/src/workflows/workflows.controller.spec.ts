@@ -55,7 +55,7 @@ describe('WorkflowsController', () => {
         updatedAt: new Date(),
       };
 
-      workflowsService.create.mockResolvedValue(mockWorkflow as any);
+      workflowsService.create.mockResolvedValue(mockWorkflow);
 
       const result = await controller.create(createDto);
 
@@ -205,7 +205,7 @@ describe('WorkflowsController', () => {
 
   describe('remove', () => {
     it('should delete workflow', async () => {
-      workflowsService.remove.mockResolvedValue({ success: true } as any);
+      workflowsService.remove.mockResolvedValue({ success: true });
 
       const result = await controller.remove('wf-123');
 

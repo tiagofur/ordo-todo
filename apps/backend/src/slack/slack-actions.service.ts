@@ -106,7 +106,7 @@ export class SlackActionsService {
       projectId,
       priority: parsed.priority,
       dueDate: parsed.dueDate,
-    } as never)) as { id: string };
+    })) as { id: string };
 
     this.logger.log(
       `Slack message action: task ${created.id} created by ${userId}`,
@@ -137,7 +137,7 @@ export class SlackActionsService {
         projectId,
         priority: parsed.priority,
         dueDate: parsed.dueDate,
-      } as never)) as { id: string };
+      })) as { id: string };
       return { text: `Created task "${parsed.title}" (${created.id}).` };
     }
 

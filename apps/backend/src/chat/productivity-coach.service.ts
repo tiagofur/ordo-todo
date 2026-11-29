@@ -66,18 +66,24 @@ export class ProductivityCoachService {
    * Build comprehensive context for AI prompt
    */
   async buildContext(userId: string): Promise<UserContext> {
-    const [pendingTasks, todayCompleted, activeTimer, timerStats, profile, user] =
-      await Promise.all([
-        this.getPendingTasks(userId),
-        this.getTodayCompletedCount(userId),
-        this.getActiveTimer(userId),
-        this.getTimerStats(userId),
-        this.getProductivityProfile(userId),
-        this.prisma.user.findUnique({
-          where: { id: userId },
-          select: { timezone: true },
-        }),
-      ]);
+    const [
+      pendingTasks,
+      todayCompleted,
+      activeTimer,
+      timerStats,
+      profile,
+      user,
+    ] = await Promise.all([
+      this.getPendingTasks(userId),
+      this.getTodayCompletedCount(userId),
+      this.getActiveTimer(userId),
+      this.getTimerStats(userId),
+      this.getProductivityProfile(userId),
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { timezone: true },
+      }),
+    ]);
 
     return {
       pendingTasks,
@@ -164,7 +170,8 @@ export class ProductivityCoachService {
 
     // Check for overdue tasks using calendar date logic
     const overdueTasks = context.pendingTasks.filter(
-      (t) => t.dueDate && isCalendarDateOverdue(t.dueDate, false, context.timezone),
+      (t) =>
+        t.dueDate && isCalendarDateOverdue(t.dueDate, false, context.timezone),
     );
     if (overdueTasks.length > 0) {
       insights.push({

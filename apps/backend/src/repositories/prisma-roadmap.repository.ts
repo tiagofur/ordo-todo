@@ -38,9 +38,7 @@ export class PrismaRoadmapRepository implements IRoadmapRepository {
     const items = await this.prisma.roadmapItem.findMany({
       skip: params?.skip,
       take: params?.take,
-      where: params?.status
-        ? { status: params.status as PrismaRoadmapStatus }
-        : undefined,
+      where: params?.status ? { status: params.status } : undefined,
       orderBy: [{ totalVotes: 'desc' }, { id: 'desc' }],
     });
 
@@ -53,7 +51,7 @@ export class PrismaRoadmapRepository implements IRoadmapRepository {
         id: item.id as string,
         title: item.props.title,
         description: item.props.description,
-        status: item.props.status as PrismaRoadmapStatus,
+        status: item.props.status,
         totalVotes: item.props.totalVotes,
       },
     });
@@ -70,8 +68,7 @@ export class PrismaRoadmapRepository implements IRoadmapRepository {
     if (data.title !== undefined) updateData.title = data.title;
     if (data.description !== undefined)
       updateData.description = data.description;
-    if (data.status !== undefined)
-      updateData.status = data.status as PrismaRoadmapStatus;
+    if (data.status !== undefined) updateData.status = data.status;
     if (data.totalVotes !== undefined) updateData.totalVotes = data.totalVotes;
 
     const updated = await this.prisma.roadmapItem.update({
@@ -164,7 +161,7 @@ export class PrismaRoadmapRepository implements IRoadmapRepository {
       id: prismaItem.id,
       title: prismaItem.title,
       description: prismaItem.description,
-      status: prismaItem.status as CoreRoadmapStatus,
+      status: prismaItem.status,
       totalVotes: prismaItem.totalVotes,
       createdAt: prismaItem.createdAt,
       updatedAt: prismaItem.updatedAt,

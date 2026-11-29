@@ -42,7 +42,7 @@ describe('CustomThrottleGuard', () => {
         totalHits: 1,
         timeToExpire: 60000,
       }),
-    } as unknown as jest.Mocked<ThrottlerStorage>;
+    };
 
     const options = {
       throttlers: [],
@@ -563,7 +563,7 @@ describe('CustomThrottleGuard', () => {
       reflector.get.mockReturnValue(false);
       storage = new ThrottlerStorageService();
       realGuard = new CustomThrottleGuard(
-        { throttlers: [] } as any,
+        { throttlers: [] },
         storage,
         reflector,
       );

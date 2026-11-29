@@ -236,7 +236,9 @@ export class BillingService {
       this.prisma.attachment.aggregate({
         _sum: { filesize: true },
         where: {
-          task: { project: { workspace: { ownerId: userId, deletedAt: null } } },
+          task: {
+            project: { workspace: { ownerId: userId, deletedAt: null } },
+          },
         },
       }),
       this.prisma.aiCreditAccount.findUnique({

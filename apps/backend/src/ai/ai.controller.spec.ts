@@ -362,7 +362,7 @@ describe('AIController', () => {
 
   describe('deleteProfile', () => {
     it('should delete AI profile successfully', async () => {
-      aiService.deleteProfile.mockResolvedValue({ success: true } as any);
+      aiService.deleteProfile.mockResolvedValue({ success: true });
 
       const result = await controller.deleteProfile(mockUser);
 

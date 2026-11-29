@@ -52,8 +52,8 @@ describe('V1TasksController', () => {
 
     await controller.list(user, {});
     await controller.get(user, 'task-1');
-    await controller.create(user, { title: 'x' } as never);
-    await controller.update(user, 'task-1', { title: 'y' } as never);
+    await controller.create(user, { title: 'x' });
+    await controller.update(user, 'task-1', { title: 'y' });
     await controller.remove(user, 'task-1');
 
     expect(service.list).toHaveBeenCalledWith('user-123', {});

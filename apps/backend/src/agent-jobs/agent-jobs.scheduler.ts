@@ -37,7 +37,7 @@ export class AgentJobsScheduler {
       start: true,
       timeZone: job.timezone,
     });
-    this.registry.addCronJob(name, cronJob as never);
+    this.registry.addCronJob(name, cronJob);
     return cronJob.nextDate().toJSDate();
   }
 

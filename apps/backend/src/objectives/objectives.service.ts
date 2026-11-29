@@ -412,7 +412,7 @@ export class ObjectivesService {
       progress,
       status,
       updatedAt: new Date(),
-    } as any);
+    });
 
     await this.objectiveRepository.update(updatedObjective);
   }

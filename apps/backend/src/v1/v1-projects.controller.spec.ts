@@ -53,7 +53,7 @@ describe('V1ProjectsController', () => {
     await controller.list(user);
     await controller.get(user, 'proj-1');
     await controller.create(user, { name: 'x' } as never);
-    await controller.update(user, 'proj-1', { name: 'y' } as never);
+    await controller.update(user, 'proj-1', { name: 'y' });
     await controller.remove(user, 'proj-1');
 
     expect(service.list).toHaveBeenCalledWith('user-123');

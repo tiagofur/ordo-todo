@@ -87,11 +87,7 @@ export class UsersService {
         updatedAt: user.updatedAt,
         subscription: user.subscription
           ? {
-              plan: user.subscription.plan as
-                | 'FREE'
-                | 'PRO'
-                | 'TEAM'
-                | 'ENTERPRISE',
+              plan: user.subscription.plan,
               status: user.subscription.status,
               expiresAt: user.subscription.stripeCurrentPeriodEnd,
             }

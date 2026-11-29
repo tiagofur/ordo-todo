@@ -9,6 +9,7 @@ export default tseslint.config(
   {
     ignores: [
       "dist/**",
+      "storybook-static/**",
       "node_modules/**",
       "*.config.js",
       "*.config.mjs",

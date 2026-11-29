@@ -47,7 +47,7 @@ export class AuthAuditService {
     if (this.auditLogRepository) {
       try {
         await this.auditLogRepository.create({
-          type: event.type as any, // AuthEventType enum mapping
+          type: event.type, // AuthEventType enum mapping
           userId: event.userId,
           email: event.email,
           ip: event.ip,

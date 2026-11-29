@@ -377,7 +377,7 @@ describe('WorkspacesController', () => {
 
   describe('DELETE /workspaces/:id', () => {
     it('should delete workspace', async () => {
-      service.remove.mockResolvedValue({ success: true } as any);
+      service.remove.mockResolvedValue({ success: true });
 
       const result = await controller.remove('ws-123', mockUser as any);
 
@@ -469,7 +469,7 @@ describe('WorkspacesController', () => {
           },
         },
       ];
-      service.getMembers.mockResolvedValue(mockMembers as any);
+      service.getMembers.mockResolvedValue(mockMembers);
 
       const result = await controller.getMembers('ws-123');
 
@@ -493,7 +493,7 @@ describe('WorkspacesController', () => {
           },
         },
       ];
-      service.getMembers.mockResolvedValue(mockMembers as any);
+      service.getMembers.mockResolvedValue(mockMembers);
 
       const result = await controller.getMembers('ws-123');
 
@@ -537,7 +537,7 @@ describe('WorkspacesController', () => {
           },
         },
       ];
-      service.getMembers.mockResolvedValue(mockMembers as any);
+      service.getMembers.mockResolvedValue(mockMembers);
 
       const result = await controller.getMembers('ws-123');
 
@@ -611,7 +611,7 @@ describe('WorkspacesController', () => {
 
   describe('DELETE /workspaces/:id/members/:userId', () => {
     it('should remove member from workspace', async () => {
-      service.removeMember.mockResolvedValue({ success: true } as any);
+      service.removeMember.mockResolvedValue({ success: true });
 
       const result = await controller.removeMember('ws-123', 'user-456');
 
@@ -645,7 +645,7 @@ describe('WorkspacesController', () => {
         invitationId: 'inv-123',
         devToken: 'test-token-abc',
       };
-      service.inviteMember.mockResolvedValue(mockResponse as any);
+      service.inviteMember.mockResolvedValue(mockResponse);
 
       const result = await controller.inviteMember(
         'ws-123',
@@ -673,7 +673,7 @@ describe('WorkspacesController', () => {
         invitationId: 'inv-123',
         devToken: 'test-token',
       };
-      service.inviteMember.mockResolvedValue(mockResponse as any);
+      service.inviteMember.mockResolvedValue(mockResponse);
 
       const result = await controller.inviteMember(
         'ws-123',
@@ -755,7 +755,7 @@ describe('WorkspacesController', () => {
         success: true,
         message: 'Invitation accepted',
       };
-      service.acceptInvitation.mockResolvedValue(mockResponse as any);
+      service.acceptInvitation.mockResolvedValue(mockResponse);
 
       const result = await controller.acceptInvitation(
         mockUser as any,
@@ -777,7 +777,7 @@ describe('WorkspacesController', () => {
         success: true,
         message: 'Invitation accepted',
       };
-      service.acceptInvitation.mockResolvedValue(mockResponse as any);
+      service.acceptInvitation.mockResolvedValue(mockResponse);
 
       const result1 = await controller.acceptInvitation(
         mockUser as any,
@@ -861,7 +861,7 @@ describe('WorkspacesController', () => {
         ...updateDto,
         defaultDueTime: 9,
       };
-      service.updateSettings.mockResolvedValue(mockSettings as any);
+      service.updateSettings.mockResolvedValue(mockSettings);
 
       const result = await controller.updateSettings('ws-123', updateDto);
 
@@ -915,7 +915,7 @@ describe('WorkspacesController', () => {
         logs: [],
         total: 100,
       };
-      service.getAuditLogs.mockResolvedValue(mockLogs as any);
+      service.getAuditLogs.mockResolvedValue(mockLogs);
 
       const result = await controller.getAuditLogs('ws-123', 10, 20);
 

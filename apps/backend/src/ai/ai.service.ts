@@ -176,9 +176,7 @@ export class AIService {
         estimatedMinutes: undefined,
         tags: [],
         confidence: (local.confidenceScore >= 0.6 ? 'HIGH' : 'LOW') as
-          | 'LOW'
-          | 'MEDIUM'
-          | 'HIGH',
+          'LOW' | 'MEDIUM' | 'HIGH',
         reasoning: 'Deterministic parse (fast mode, no LLM)',
         projectId: projectId ?? local.projectHint,
         dueAt: local.dueAt?.toISOString(),
@@ -413,9 +411,7 @@ export class AIService {
           return {
             estimatedMinutes: geminiPrediction.estimatedMinutes,
             confidence: geminiPrediction.confidence as
-              | 'LOW'
-              | 'MEDIUM'
-              | 'HIGH',
+              'LOW' | 'MEDIUM' | 'HIGH',
             reasoning: `🤖 ${geminiPrediction.reasoning}`,
             sampleSize: 0,
             source: 'AI',
@@ -478,9 +474,9 @@ export class AIService {
         this.geminiService.generateProductivityReport({
           userId: context.userId,
           scope: context.scope as any,
-          metricsSnapshot: context.metricsSnapshot as any,
+          metricsSnapshot: context.metricsSnapshot,
           sessions: context.sessions as any,
-          profile: context.profile as any,
+          profile: context.profile,
           projectName: undefined,
         }),
     );
@@ -576,7 +572,7 @@ export class AIService {
         recommendations: report.recommendations,
         patterns: report.patterns,
         productivityScore: report.productivityScore,
-        metricsSnapshot: metricsSnapshot as Prisma.InputJsonValue,
+        metricsSnapshot: metricsSnapshot,
         aiModel: 'gemini-1.5-pro',
       },
     });
@@ -675,7 +671,7 @@ export class AIService {
         recommendations: report.recommendations,
         patterns: report.patterns,
         productivityScore: report.productivityScore,
-        metricsSnapshot: metricsSnapshot as Prisma.InputJsonValue,
+        metricsSnapshot: metricsSnapshot,
         aiModel: 'gemini-2.0-flash-exp',
       },
     });
@@ -785,7 +781,7 @@ export class AIService {
         recommendations: report.recommendations,
         patterns: report.patterns,
         productivityScore: report.productivityScore,
-        metricsSnapshot: metricsSnapshot as Prisma.InputJsonValue,
+        metricsSnapshot: metricsSnapshot,
         aiModel: 'gemini-2.0-flash',
       },
     });

@@ -71,7 +71,7 @@ describe('ChatController', () => {
         total: 0,
         limit: 20,
         offset: 0,
-      } as any);
+      });
 
       await controller.getConversations(mockUser, undefined, undefined, 'true');
 

@@ -75,7 +75,7 @@ describe('ObjectivesService', () => {
       };
       objectiveRepository.create.mockResolvedValue(mockObjective);
 
-      const result = await service.create(createDto as any, userId);
+      const result = await service.create(createDto, userId);
 
       expect(objectiveRepository.create).toHaveBeenCalled();
       expect(result).toBeDefined();
@@ -158,7 +158,7 @@ describe('ObjectivesService', () => {
 
       const result = await service.addKeyResult(
         objectiveId,
-        { title: 'Test KR', targetValue: 100 } as any,
+        { title: 'Test KR', targetValue: 100 },
         userId,
       );
 

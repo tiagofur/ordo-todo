@@ -47,7 +47,7 @@ describe('TimersController', () => {
       const mockSession = { id: 'session-123', userId: mockUser.id, ...dto };
       timersService.start.mockResolvedValue(mockSession as any);
 
-      const result = await controller.start(dto as any, mockUser);
+      const result = await controller.start(dto, mockUser);
 
       expect(timersService.start).toHaveBeenCalledWith(dto, mockUser.id);
       expect(result).toEqual(mockSession);
@@ -84,7 +84,7 @@ describe('TimersController', () => {
       };
       timersService.stop.mockResolvedValue(endedSession as any);
 
-      const result = await controller.stop(dto as any, mockUser);
+      const result = await controller.stop(dto, mockUser);
 
       expect(timersService.stop).toHaveBeenCalledWith(dto, mockUser.id);
       expect(result).toEqual(endedSession);
@@ -126,7 +126,7 @@ describe('TimersController', () => {
       ];
       timersService.getSessionHistory.mockResolvedValue(mockSessions as any);
 
-      const result = await controller.getHistory(dto as any, mockUser);
+      const result = await controller.getHistory(dto, mockUser);
 
       expect(timersService.getSessionHistory).toHaveBeenCalledWith(
         dto,
@@ -147,7 +147,7 @@ describe('TimersController', () => {
       };
       timersService.getTimerStats.mockResolvedValue(mockStats as any);
 
-      const result = await controller.getStats(dto as any, mockUser);
+      const result = await controller.getStats(dto, mockUser);
 
       expect(timersService.getTimerStats).toHaveBeenCalledWith(
         dto,
