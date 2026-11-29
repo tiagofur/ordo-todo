@@ -31,8 +31,8 @@ Ordo-Todo is a next-generation task management application that combines simplic
 
 ### Prerequisites
 
-- Node.js 18+
-- npm 10+
+- Node.js 22.22.2+
+- npm 12+
 - PostgreSQL 16 (or Docker)
 
 ### Installation
@@ -43,7 +43,7 @@ git clone https://github.com/tiagofur/ordo-todo.git
 cd ordo-todo
 
 # 2. Install dependencies
-npm install --legacy-peer-deps
+npm install
 
 # 3. Build workspace packages (external dist bundles are not committed)
 npx turbo run build
