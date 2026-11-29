@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Inject,
   Logger,
@@ -49,7 +50,19 @@ export class ProjectsService {
       createProjectDto.slug || this.generateSlug(createProjectDto.name);
 
     let workflowId = createProjectDto.workflowId;
-    if (!workflowId) {
+    if (workflowId) {
+      // The workflow must group projects of the same workspace; a
+      // foreign id would silently attach the project elsewhere.
+      const workflow = await this.prisma.workflow.findFirst({
+        where: { id: workflowId, workspaceId: createProjectDto.workspaceId },
+        select: { id: true },
+      });
+      if (!workflow) {
+        throw new BadRequestException(
+          `Workflow ${workflowId} does not belong to workspace ${createProjectDto.workspaceId}`,
+        );
+      }
+    } else {
       const defaultWorkflow = await this.prisma.workflow.findFirst({
         where: { workspaceId: createProjectDto.workspaceId },
       });

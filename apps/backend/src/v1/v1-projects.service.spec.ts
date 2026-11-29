@@ -170,12 +170,20 @@ describe('V1ProjectsService', () => {
 
     mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
       id: 'm-1',
+      role: 'OWNER',
+    });
+    await expect(
+      service.update('owner', 'proj-1', { name: 'y' }),
+    ).resolves.toEqual({ id: 'proj-1' });
+
+    mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
+      id: 'm-1',
       role: 'VIEWER',
     });
     await expect(
       service.update('viewer', 'proj-1', { name: 'x' }),
     ).rejects.toThrow(ForbiddenException);
-    expect(mockProjectsService.update).toHaveBeenCalledTimes(1);
+    expect(mockProjectsService.update).toHaveBeenCalledTimes(2);
   });
 
   it('should restrict remove to workspace OWNER/ADMIN (ProjectGuard parity)', async () => {

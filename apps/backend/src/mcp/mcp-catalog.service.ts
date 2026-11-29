@@ -693,7 +693,8 @@ export class McpCatalogService implements OnModuleInit {
   /**
    * 404-first gate for project-id tools: resolves the workspace and
    * enforces the caller's workspace role before the service runs, so a
-   * MEMBER cannot archive/delete and a stranger learns nothing.
+   * MEMBER cannot archive/delete. A stranger gets the same
+   * not-a-member error as over REST (ids are unguessable cuids).
    */
   private async assertProjectAccess(
     userId: string,

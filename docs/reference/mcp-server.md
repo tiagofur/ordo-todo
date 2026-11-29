@@ -231,16 +231,17 @@ failures return `isError: true` with `{error, ...}` JSON in the text.
   the OAuth refresh token (`POST /api/v1/oauth/revoke`) makes
   subsequent MCP calls `401` immediately (validated per request,
   nothing cached).
-- **Audit**: every successful mutating tool call
-  (`ordo_task_create|update|complete`,
-  `ordo_project_create|update|archive|complete|delete|restore`,
-  `ordo_workspace_create|update|archive|delete|restore`,
-  `ordo_workspace_member_add|remove|role|leave|invite`,
-  `ordo_workspace_invitation_cancel`, `ordo_workspace_settings_update`,
-  `ordo_comment_add`, `ordo_habit_complete`, `ordo_day_plan_apply`)
-  emits an `MCP_TOOL_CALL` audit event with
-  `{tool}` metadata + user id. Reads are not logged (signal over
-  noise).
+- **Audit**: every successful mutating tool call — everything in
+  `MUTATING_TOOLS` (`mcp-catalog.service.ts`): tasks
+  (`create|update|complete|delete|assign`), projects
+  (`create|update|archive|complete|delete|restore`), workspaces
+  (`create|update|archive|delete|restore`, member
+  `add|remove|role|leave|invite`, `invitation_cancel`,
+  `settings_update`), `ordo_comment_add`, habits (`complete|create`),
+  `ordo_day_plan_apply`, timers (`start|stop|pause|resume`),
+  `ordo_note_create`, `ordo_tag_add_to_task` — emits an `MCP_TOOL_CALL`
+  audit event with `{tool}` metadata + user id. Reads are not logged
+  (signal over noise).
 
 ## Throttling
 

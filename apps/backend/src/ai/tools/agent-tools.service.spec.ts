@@ -425,8 +425,10 @@ describe('AgentToolsService', () => {
 
       expect(plan.steps[0].description).toContain('Acme');
       await service.execute(USER, plan, false);
+      // The AI-created project is owned by the requesting user.
       expect(projects.create).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'N', workspaceId: 'w1' }),
+        'user-1',
       );
     });
   });
