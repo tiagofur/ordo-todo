@@ -19,6 +19,7 @@ import { V1ProjectsService } from '../v1/v1-projects.service';
 import { V1CommentsService } from '../v1/v1-comments.service';
 import { TasksService } from '../tasks/tasks.service';
 import { DayPlanService } from '../tasks/day-plan.service';
+import type { CreateRecurrenceDto } from '../tasks/dto/create-task.dto';
 import { RiskAlertService } from '../scheduling/risk-alert.service';
 import { SemanticSearchService } from '../search/semantic-search.service';
 import { HabitsService } from '../habits/habits.service';
@@ -26,6 +27,8 @@ import { ObjectivesService } from '../objectives/objectives.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { ProjectsService } from '../projects/projects.service';
 import { WorkflowsService } from '../workflows/workflows.service';
+import { AnalyticsService } from '../analytics/analytics.service';
+import type { MeetingAnalysis } from '../meetings/meeting-assistant.service';
 import { TimersService } from '../timers/timers.service';
 import { NotesService } from '../notes/notes.service';
 import { TagsService } from '../tags/tags.service';
@@ -177,6 +180,18 @@ export class McpCatalogService implements OnModuleInit {
     'ordo_project_complete',
     'ordo_project_delete',
     'ordo_project_restore',
+    'ordo_objective_create',
+    'ordo_objective_update',
+    'ordo_objective_delete',
+    'ordo_key_result_create',
+    'ordo_key_result_update',
+    'ordo_key_result_task_add',
+    'ordo_key_result_task_remove',
+    'ordo_subtask_create',
+    'ordo_task_dependency_add',
+    'ordo_task_dependency_remove',
+    'ordo_meeting_save',
+    'ordo_meeting_tasks_convert',
   ]);
 
   constructor(
@@ -195,6 +210,7 @@ export class McpCatalogService implements OnModuleInit {
     private readonly workspacesService: WorkspacesService,
     private readonly projectsService: ProjectsService,
     private readonly workflowsService: WorkflowsService,
+    private readonly analyticsService: AnalyticsService,
     private readonly timersService: TimersService,
     private readonly notesService: NotesService,
     private readonly tagsService: TagsService,
@@ -220,6 +236,7 @@ export class McpCatalogService implements OnModuleInit {
     this.registerNoteTools(server);
     this.registerTagTools(server);
     this.registerMeetingTools(server);
+    this.registerAnalyticsTools(server);
     this.registerTeamTools(server);
     this.logger.log(
       `MCP catalog registered (${Object.keys(MCP_TOOL_SCOPES).length} tools)`,
@@ -723,6 +740,35 @@ export class McpCatalogService implements OnModuleInit {
   }
 
   /**
+   * Access probe + workspace-role gate for a task id: first the v1
+   * read probe (owner/assignee/workspace member, 404-first), then the
+   * role check in the task's workspace — the REST contract for task
+   * writes is TaskGuard + MEMBER+, and services like createSubtask
+   * only check parent existence, so the catalog is the gate.
+   */
+  private async assertTaskWorkspaceRole(
+    userId: string,
+    taskId: string,
+    allowed: MemberRole[],
+  ): Promise<string | undefined> {
+    await this.v1Tasks.get(userId, taskId);
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      select: { project: { select: { workspaceId: true } } },
+    });
+    if (!task) {
+      throw new NotFoundException(`Task not found: ${taskId}`);
+    }
+    const workspaceId = task.project?.workspaceId;
+    // Express tasks have no workspace: the v1 probe already scoped them
+    // to the owner, so nothing further to check.
+    if (workspaceId) {
+      await this.assertWorkspaceRole(userId, workspaceId, allowed);
+    }
+    return workspaceId;
+  }
+
+  /**
    * Workspace tools. Delegates to WorkspacesService — the same contract
    * as the REST controller — but the admin role checks that REST gets
    * from WorkspaceGuard live here (assertWorkspaceRole), because the
@@ -1203,25 +1249,53 @@ export class McpCatalogService implements OnModuleInit {
       'ordo_task_create',
       {
         title: 'Create task',
-        description: 'Create a task owned by the token owner.',
+        description:
+          'Create a task owned by the token owner. Optional recurrence regenerates the task each time it is completed.',
         inputSchema: z.object({
           title: z.string().min(1),
           projectId: z.string().min(1),
           description: z.string().optional(),
           priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
           dueDate: z.string().optional(),
+          recurrence: z
+            .object({
+              pattern: z.enum([
+                'DAILY',
+                'WEEKLY',
+                'MONTHLY',
+                'YEARLY',
+                'CUSTOM',
+              ]),
+              interval: z.number().int().min(1).optional(),
+              daysOfWeek: z
+                .array(z.number().int().min(0).max(6))
+                .optional()
+                .describe('0=Sunday … 6=Saturday (WEEKLY/CUSTOM)'),
+              dayOfMonth: z.number().int().min(1).max(31).optional(),
+              endDate: z.string().optional(),
+            })
+            .optional(),
         }).shape,
       },
-      async (args) =>
-        this.guarded('ordo_task_create', (userId) =>
+      async (args) => {
+        // Zod gives endDate as string; the service DTO wants Date.
+        const recurrence: CreateRecurrenceDto | undefined = args.recurrence && {
+          ...args.recurrence,
+          endDate: args.recurrence.endDate
+            ? new Date(args.recurrence.endDate)
+            : undefined,
+        };
+        return this.guarded('ordo_task_create', (userId) =>
           this.v1Tasks.create(userId, {
             title: args.title,
             projectId: args.projectId,
             description: args.description,
             priority: args.priority,
             dueDate: args.dueDate ? new Date(args.dueDate) : undefined,
+            recurrence,
           }),
-        ),
+        );
+      },
     );
 
     server.registerTool(
@@ -1243,7 +1317,7 @@ export class McpCatalogService implements OnModuleInit {
       {
         title: 'Update task',
         description:
-          'Update a task I own (title, description, priority, status, due date, planned date).',
+          'Update a task I own (title, description, priority, status, due date, planned date) or move it to another project with projectId.',
         inputSchema: z.object({
           id: z.string().min(1),
           title: z.string().optional(),
@@ -1260,6 +1334,12 @@ export class McpCatalogService implements OnModuleInit {
             .string()
             .optional()
             .describe('ISO date; empty string clears it'),
+          projectId: z
+            .string()
+            .optional()
+            .describe(
+              'Move the task to this project (must be a workspace I belong to)',
+            ),
         }).shape,
       },
       async (args) =>
@@ -1281,6 +1361,7 @@ export class McpCatalogService implements OnModuleInit {
                 : args.doDate === null || args.doDate === ''
                   ? null
                   : new Date(args.doDate),
+            ...(args.projectId !== undefined && { projectId: args.projectId }),
           }),
         ),
     );
@@ -1311,6 +1392,134 @@ export class McpCatalogService implements OnModuleInit {
         this.guarded('ordo_task_delete', (userId) =>
           this.v1Tasks.remove(userId, args.id),
         ),
+    );
+
+    server.registerTool(
+      'ordo_task_details',
+      {
+        title: 'Get task details',
+        description:
+          'Full view of a task I can access: subtasks, tags, comments and attachments in one call.',
+        ...READ_ONLY,
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_task_details', async (userId) => {
+          // Access probe first: same rule the v1 contract enforces on
+          // reads — never fetch details before the caller is allowed to.
+          await this.v1Tasks.get(userId, args.id);
+          return this.tasksService.findOneWithDetails(args.id);
+        }),
+    );
+
+    server.registerTool(
+      'ordo_subtask_create',
+      {
+        title: 'Create subtask',
+        description:
+          'Add a subtask under a task I can modify (project inherited from the parent). Requires workspace MEMBER or above.',
+        inputSchema: z.object({
+          parentTaskId: z.string().min(1),
+          title: z.string().min(1),
+          description: z.string().optional(),
+          priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+          assigneeId: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_subtask_create', async (userId) => {
+          // REST gates this behind TaskGuard + MEMBER+; the service only
+          // checks parent existence, so the catalog is the gate.
+          await this.assertTaskWorkspaceRole(userId, args.parentTaskId, [
+            MemberRole.OWNER,
+            MemberRole.ADMIN,
+            MemberRole.MEMBER,
+          ]);
+          return this.tasksService.createSubtask(
+            args.parentTaskId,
+            {
+              title: args.title,
+              ...(args.description !== undefined && {
+                description: args.description,
+              }),
+              ...(args.priority !== undefined && { priority: args.priority }),
+              ...(args.assigneeId !== undefined && {
+                assigneeId: args.assigneeId,
+              }),
+            },
+            userId,
+          );
+        }),
+    );
+
+    server.registerTool(
+      'ordo_task_dependencies',
+      {
+        title: 'List task dependencies',
+        description:
+          'What blocks a task (blockedBy) and what it blocks (blocking).',
+        ...READ_ONLY,
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_task_dependencies', async (userId) => {
+          await this.v1Tasks.get(userId, args.id);
+          return this.tasksService.getDependencies(args.id);
+        }),
+    );
+
+    server.registerTool(
+      'ordo_task_dependency_add',
+      {
+        title: 'Add task dependency',
+        description:
+          'Make a task depend on another (taskId is blocked by blockingTaskId; cycles are rejected).',
+        inputSchema: z.object({
+          taskId: z.string().min(1),
+          blockingTaskId: z.string().min(1),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_task_dependency_add', async (userId) => {
+          // REST requires MEMBER+ on the path task; the blocking task
+          // must at least be visible to the caller.
+          await this.assertTaskWorkspaceRole(userId, args.taskId, [
+            MemberRole.OWNER,
+            MemberRole.ADMIN,
+            MemberRole.MEMBER,
+          ]);
+          await this.v1Tasks.get(userId, args.blockingTaskId);
+          return this.tasksService.addDependency(
+            args.taskId,
+            args.blockingTaskId,
+          );
+        }),
+    );
+
+    server.registerTool(
+      'ordo_task_dependency_remove',
+      {
+        title: 'Remove task dependency',
+        description:
+          'Remove the dependency edge between two tasks I can access.',
+        inputSchema: z.object({
+          taskId: z.string().min(1),
+          blockingTaskId: z.string().min(1),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_task_dependency_remove', async (userId) => {
+          await this.assertTaskWorkspaceRole(userId, args.taskId, [
+            MemberRole.OWNER,
+            MemberRole.ADMIN,
+            MemberRole.MEMBER,
+          ]);
+          await this.v1Tasks.get(userId, args.blockingTaskId);
+          return this.tasksService.removeDependency(
+            args.taskId,
+            args.blockingTaskId,
+          );
+        }),
     );
   }
 
@@ -1439,6 +1648,11 @@ export class McpCatalogService implements OnModuleInit {
     );
   }
 
+  /**
+   * Objective/OKR tools. Delegates to ObjectivesService — every method
+   * is user-scoped with ownership enforced service-side, so the catalog
+   * only adds scope checks.
+   */
   private registerObjectiveTools(server: McpServer): void {
     server.registerTool(
       'ordo_objective_progress',
@@ -1451,6 +1665,419 @@ export class McpCatalogService implements OnModuleInit {
       async () =>
         this.guarded('ordo_objective_progress', (userId) =>
           this.objectivesService.getDashboardSummary(userId),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_objective_create',
+      {
+        title: 'Create objective',
+        description:
+          'Create an OKR objective for me (progress auto-recalculates from its key results).',
+        inputSchema: z.object({
+          title: z.string().min(1).max(200),
+          endDate: z.string().describe('ISO date the objective is due'),
+          description: z.string().max(1000).optional(),
+          startDate: z.string().optional(),
+          period: z
+            .enum(['WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY', 'CUSTOM'])
+            .optional(),
+          color: z.string().optional().describe('Hex color, e.g. #7C3AED'),
+          icon: z.string().optional(),
+          workspaceId: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_objective_create', (userId) =>
+          this.objectivesService.create(
+            {
+              title: args.title,
+              endDate: args.endDate,
+              ...(args.description !== undefined && {
+                description: args.description,
+              }),
+              ...(args.startDate !== undefined && {
+                startDate: args.startDate,
+              }),
+              ...(args.period !== undefined && { period: args.period }),
+              ...(args.color !== undefined && { color: args.color }),
+              ...(args.icon !== undefined && { icon: args.icon }),
+              ...(args.workspaceId !== undefined && {
+                workspaceId: args.workspaceId,
+              }),
+            },
+            userId,
+          ),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_objective_list',
+      {
+        title: 'List objectives',
+        description:
+          'List my objectives with their key results. Filters: status, period, workspace.',
+        ...READ_ONLY,
+        inputSchema: z.object({
+          status: z
+            .enum(['DRAFT', 'ACTIVE', 'COMPLETED', 'CANCELLED', 'AT_RISK'])
+            .optional(),
+          period: z
+            .enum(['WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY', 'CUSTOM'])
+            .optional(),
+          workspaceId: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_objective_list', (userId) =>
+          this.objectivesService.findAll(userId, {
+            ...(args.status !== undefined && { status: args.status }),
+            ...(args.period !== undefined && { period: args.period }),
+            ...(args.workspaceId !== undefined && {
+              workspaceId: args.workspaceId,
+            }),
+          }),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_objective_get',
+      {
+        title: 'Get objective',
+        description:
+          'Get one objective by id with its key results and linked tasks.',
+        ...READ_ONLY,
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_objective_get', (userId) =>
+          this.objectivesService.findOne(args.id, userId),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_objective_update',
+      {
+        title: 'Update objective',
+        description:
+          'Update one of my objectives (title, dates, status, manual progress override).',
+        inputSchema: z.object({
+          id: z.string().min(1),
+          title: z.string().min(1).max(200).optional(),
+          description: z.string().max(1000).optional(),
+          startDate: z.string().optional(),
+          endDate: z.string().optional(),
+          status: z
+            .enum(['DRAFT', 'ACTIVE', 'COMPLETED', 'CANCELLED', 'AT_RISK'])
+            .optional(),
+          progress: z.number().int().min(0).max(100).optional(),
+          color: z.string().optional(),
+          icon: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_objective_update', (userId) =>
+          this.objectivesService.update(
+            args.id,
+            {
+              ...(args.title !== undefined && { title: args.title }),
+              ...(args.description !== undefined && {
+                description: args.description,
+              }),
+              ...(args.startDate !== undefined && {
+                startDate: args.startDate,
+              }),
+              ...(args.endDate !== undefined && { endDate: args.endDate }),
+              ...(args.status !== undefined && { status: args.status }),
+              ...(args.progress !== undefined && { progress: args.progress }),
+              ...(args.color !== undefined && { color: args.color }),
+              ...(args.icon !== undefined && { icon: args.icon }),
+            },
+            userId,
+          ),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_objective_delete',
+      {
+        title: 'Delete objective',
+        description: 'Delete one of my objectives and its key results.',
+        ...DESTRUCTIVE,
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_objective_delete', (userId) =>
+          this.objectivesService.remove(args.id, userId),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_key_result_create',
+      {
+        title: 'Create key result',
+        description:
+          'Add a measurable key result to one of my objectives (progress derives from it).',
+        inputSchema: z.object({
+          objectiveId: z.string().min(1),
+          title: z.string().min(1),
+          metricType: z.enum([
+            'PERCENTAGE',
+            'NUMBER',
+            'CURRENCY',
+            'BOOLEAN',
+            'TASK_COUNT',
+          ]),
+          targetValue: z.number(),
+          startValue: z.number().optional(),
+          currentValue: z.number().optional(),
+          unit: z.string().optional().describe('e.g. %, users, €, tasks'),
+          description: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_key_result_create', (userId) =>
+          this.objectivesService.addKeyResult(
+            args.objectiveId,
+            {
+              title: args.title,
+              metricType: args.metricType,
+              targetValue: args.targetValue,
+              ...(args.startValue !== undefined && {
+                startValue: args.startValue,
+              }),
+              ...(args.currentValue !== undefined && {
+                currentValue: args.currentValue,
+              }),
+              ...(args.unit !== undefined && { unit: args.unit }),
+              ...(args.description !== undefined && {
+                description: args.description,
+              }),
+            },
+            userId,
+          ),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_key_result_update',
+      {
+        title: 'Update key result',
+        description:
+          "Update a key result of my objective — mainly currentValue, which drives the objective's progress.",
+        inputSchema: z.object({
+          keyResultId: z.string().min(1),
+          title: z.string().min(1).optional(),
+          currentValue: z.number().optional(),
+          targetValue: z.number().optional(),
+          startValue: z.number().optional(),
+          unit: z.string().optional(),
+          description: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_key_result_update', (userId) =>
+          this.objectivesService.updateKeyResult(
+            args.keyResultId,
+            {
+              ...(args.title !== undefined && { title: args.title }),
+              ...(args.currentValue !== undefined && {
+                currentValue: args.currentValue,
+              }),
+              ...(args.targetValue !== undefined && {
+                targetValue: args.targetValue,
+              }),
+              ...(args.startValue !== undefined && {
+                startValue: args.startValue,
+              }),
+              ...(args.unit !== undefined && { unit: args.unit }),
+              ...(args.description !== undefined && {
+                description: args.description,
+              }),
+            },
+            userId,
+          ),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_key_result_task_add',
+      {
+        title: 'Link task to key result',
+        description:
+          'Attach one of my tasks to a key result (weight scales its contribution).',
+        inputSchema: z.object({
+          keyResultId: z.string().min(1),
+          taskId: z.string().min(1),
+          weight: z.number().min(0.1).max(10).optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_key_result_task_add', (userId) =>
+          this.objectivesService.linkTask(
+            args.keyResultId,
+            {
+              taskId: args.taskId,
+              ...(args.weight !== undefined && { weight: args.weight }),
+            },
+            userId,
+          ),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_key_result_task_remove',
+      {
+        title: 'Unlink task from key result',
+        description: 'Detach a task from one of my key results.',
+        inputSchema: z.object({
+          keyResultId: z.string().min(1),
+          taskId: z.string().min(1),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_key_result_task_remove', (userId) =>
+          this.objectivesService.unlinkTask(
+            args.keyResultId,
+            args.taskId,
+            userId,
+          ),
+        ),
+    );
+  }
+
+  /**
+   * Analytics read tools — all user-scoped in the service, so the
+   * catalog only adds scope checks.
+   */
+  private registerAnalyticsTools(server: McpServer): void {
+    server.registerTool(
+      'ordo_analytics_summary',
+      {
+        title: 'Productivity summary',
+        description:
+          'Dashboard snapshot: today and this week (tasks, minutes, pomodoros), total tasks, active projects, current/longest streak.',
+        ...READ_ONLY,
+        inputSchema: z.object({}).shape,
+      },
+      async () =>
+        this.guarded('ordo_analytics_summary', async (userId) => {
+          const [dashboard, streak] = await Promise.all([
+            this.analyticsService.getDashboardStats(userId),
+            this.analyticsService.getProductivityStreak(userId),
+          ]);
+          return { dashboard, streak };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_analytics_period',
+      {
+        title: 'Period metrics',
+        description:
+          'Metrics for a period: daily (one day), weekly (one week), monthly (one month) or a custom range. Defaults to the current period.',
+        ...READ_ONLY,
+        inputSchema: z.object({
+          period: z.enum(['daily', 'weekly', 'monthly', 'range']),
+          date: z
+            .string()
+            .optional()
+            .describe(
+              'ISO date: the day itself (daily); the week/month START for weekly and monthly',
+            ),
+          startDate: z.string().optional().describe('ISO date (period=range)'),
+          endDate: z.string().optional().describe('ISO date (period=range)'),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_analytics_period', async (userId) => {
+          switch (args.period) {
+            case 'daily':
+              return {
+                period: 'daily',
+                metrics: await this.analyticsService.getDailyMetrics(
+                  userId,
+                  args.date ? new Date(args.date) : undefined,
+                ),
+              };
+            case 'weekly':
+              return {
+                period: 'weekly',
+                metrics: await this.analyticsService.getWeeklyMetrics(
+                  userId,
+                  args.date ? new Date(args.date) : undefined,
+                ),
+              };
+            case 'monthly':
+              return {
+                period: 'monthly',
+                metrics: await this.analyticsService.getMonthlyMetrics(
+                  userId,
+                  args.date ? new Date(args.date) : undefined,
+                ),
+              };
+            case 'range':
+              if (!args.startDate || !args.endDate) {
+                throw new Error('period=range requires startDate and endDate');
+              }
+              return {
+                period: 'range',
+                metrics: await this.analyticsService.getDateRangeMetrics(
+                  userId,
+                  new Date(args.startDate),
+                  new Date(args.endDate),
+                ),
+              };
+          }
+        }),
+    );
+
+    server.registerTool(
+      'ordo_project_time_distribution',
+      {
+        title: 'Time per project',
+        description:
+          'Tracked minutes, percentage and task count per project across all my work.',
+        ...READ_ONLY,
+        inputSchema: z.object({}).shape,
+      },
+      async () =>
+        this.guarded('ordo_project_time_distribution', (userId) =>
+          this.analyticsService.getProjectTimeDistribution(userId),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_timer_history',
+      {
+        title: 'Timer history',
+        description:
+          'My past timer sessions (pomodoros) with filters. Use ordo_analytics_* for aggregated stats.',
+        ...READ_ONLY,
+        inputSchema: z.object({
+          taskId: z.string().optional(),
+          type: z
+            .enum(['WORK', 'SHORT_BREAK', 'LONG_BREAK', 'CONTINUOUS'])
+            .optional(),
+          startDate: z.string().optional(),
+          endDate: z.string().optional(),
+          limit: z.number().int().min(1).max(100).optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_timer_history', (userId) =>
+          this.timersService.getSessionHistory(
+            {
+              ...(args.taskId !== undefined && { taskId: args.taskId }),
+              ...(args.type !== undefined && { type: args.type }),
+              ...(args.startDate !== undefined && {
+                startDate: args.startDate,
+              }),
+              ...(args.endDate !== undefined && { endDate: args.endDate }),
+              limit: args.limit,
+            },
+            userId,
+          ),
         ),
     );
   }
@@ -1803,6 +2430,210 @@ export class McpCatalogService implements OnModuleInit {
               projectId: meeting.projectId ?? null,
             })),
           };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_meeting_get',
+      {
+        title: 'Get meeting',
+        description:
+          'One of my meetings in full: transcript, analysis (summary, action items, decisions) and metadata.',
+        ...READ_ONLY,
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_meeting_get', (userId) =>
+          this.meetingsService.getMeetingById(userId, args.id),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_meeting_analyze',
+      {
+        title: 'Analyze meeting transcript',
+        description:
+          'AI analysis of a transcript: summary, action items, decisions, participants and topics. Pair with ordo_meeting_save and ordo_meeting_tasks_convert.',
+        inputSchema: z.object({
+          transcript: z.string().min(1),
+          meetingTitle: z.string().optional(),
+          participants: z.array(z.string()).optional(),
+          durationMinutes: z.number().int().min(1).optional(),
+          projectContext: z
+            .string()
+            .optional()
+            .describe('What the meeting is about, to focus the analysis'),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_meeting_analyze', async () =>
+          this.meetingsService.analyzeTranscript(args.transcript, {
+            ...(args.meetingTitle !== undefined && {
+              meetingTitle: args.meetingTitle,
+            }),
+            ...(args.participants !== undefined && {
+              participants: args.participants,
+            }),
+            ...(args.durationMinutes !== undefined && {
+              duration: args.durationMinutes,
+            }),
+            ...(args.projectContext !== undefined && {
+              projectContext: args.projectContext,
+            }),
+          }),
+        ),
+    );
+
+    server.registerTool(
+      'ordo_meeting_save',
+      {
+        title: 'Save meeting',
+        description:
+          'Save a meeting record (optionally with its analysis) linked to a project I belong to.',
+        inputSchema: z.object({
+          title: z.string().min(1),
+          date: z.string().describe('ISO date of the meeting'),
+          durationMinutes: z.number().int().min(1),
+          transcript: z.string().optional(),
+          projectId: z.string().optional(),
+          analysis: z
+            .object({
+              summary: z.string().optional(),
+              keyPoints: z.array(z.string()).optional(),
+              actionItems: z
+                .array(
+                  z.object({
+                    title: z.string().min(1),
+                    priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']),
+                    description: z.string().optional(),
+                    assignee: z.string().optional(),
+                    dueDate: z.string().optional(),
+                    context: z.string().optional(),
+                  }),
+                )
+                .optional(),
+              decisions: z.array(z.string()).optional(),
+              sentiment: z
+                .enum(['POSITIVE', 'NEUTRAL', 'NEGATIVE', 'MIXED'])
+                .optional(),
+              followUpRequired: z.boolean().optional(),
+            })
+            .optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_meeting_save', async (userId) => {
+          if (args.projectId) {
+            // The service persists any projectId it receives; the
+            // catalog refuses projects outside the caller's workspaces.
+            const project = await this.prisma.project.findUnique({
+              where: { id: args.projectId },
+              select: { workspaceId: true },
+            });
+            if (!project) {
+              throw new NotFoundException(
+                `Project not found: ${args.projectId}`,
+              );
+            }
+            await this.assertWorkspaceRole(userId, project.workspaceId, [
+              MemberRole.OWNER,
+              MemberRole.ADMIN,
+              MemberRole.MEMBER,
+            ]);
+          }
+          // Build a full MeetingAnalysis (the service stores it verbatim
+          // and readers expect actionItems[].title, decisions[].decision…).
+          const analysis: MeetingAnalysis | undefined = args.analysis && {
+            summary: args.analysis.summary ?? '',
+            keyPoints: args.analysis.keyPoints ?? [],
+            actionItems: (args.analysis.actionItems ?? []).map((item) => ({
+              title: item.title,
+              priority: item.priority,
+              description: item.description,
+              assignee: item.assignee,
+              dueDate: item.dueDate,
+              context: item.context ?? 'Saved via MCP',
+            })),
+            decisions: (args.analysis.decisions ?? []).map((decision) => ({
+              decision,
+              context: '',
+            })),
+            participants: [],
+            topics: [],
+            sentiment: args.analysis.sentiment ?? 'NEUTRAL',
+            followUpRequired: args.analysis.followUpRequired ?? false,
+          };
+          return this.meetingsService.saveMeeting(userId, {
+            title: args.title,
+            date: new Date(args.date),
+            duration: args.durationMinutes,
+            ...(args.transcript !== undefined && {
+              transcript: args.transcript,
+            }),
+            ...(args.projectId !== undefined && {
+              projectId: args.projectId,
+            }),
+            ...(analysis && { analysis }),
+          });
+        }),
+    );
+
+    server.registerTool(
+      'ordo_meeting_tasks_convert',
+      {
+        title: 'Convert action items to tasks',
+        description:
+          'Turn meeting action items into real tasks, optionally inside a project (autoAssign matches assignee names to workspace members).',
+        inputSchema: z.object({
+          actionItems: z
+            .array(
+              z.object({
+                title: z.string().min(1),
+                priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']),
+                description: z.string().optional(),
+                assignee: z.string().optional(),
+                dueDate: z.string().optional(),
+                context: z.string().optional(),
+              }),
+            )
+            .min(1),
+          projectId: z.string().optional(),
+          autoAssign: z.boolean().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_meeting_tasks_convert', async (userId) => {
+          if (args.projectId) {
+            const project = await this.prisma.project.findUnique({
+              where: { id: args.projectId },
+              select: { workspaceId: true },
+            });
+            if (!project) {
+              throw new NotFoundException(
+                `Project not found: ${args.projectId}`,
+              );
+            }
+            await this.assertWorkspaceRole(userId, project.workspaceId, [
+              MemberRole.OWNER,
+              MemberRole.ADMIN,
+              MemberRole.MEMBER,
+            ]);
+          }
+          return this.meetingsService.convertToTasks(
+            userId,
+            args.actionItems.map((item) => ({
+              ...item,
+              context: item.context ?? 'Created by agent via MCP',
+            })),
+            {
+              ...(args.projectId !== undefined && {
+                projectId: args.projectId,
+              }),
+              ...(args.autoAssign !== undefined && {
+                autoAssign: args.autoAssign,
+              }),
+            },
+          );
         }),
     );
   }

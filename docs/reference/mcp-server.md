@@ -135,7 +135,7 @@ re-register.
 
 ## Tool catalog
 
-59 tools. Reads need `read`; mutations need the write scope shown.
+81 tools. Reads need `read`; mutations need the write scope shown.
 All tools scope operations to the token owner (see Permissions).
 
 | Tool | Scope | Arguments | Does |
@@ -155,10 +155,19 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_workspace_invitation_cancel` | `workspaces:write` | `workspaceId`*, `invitationId`* | Cancel a PENDING invitation (OWNER/ADMIN) |
 | `ordo_workspace_audit` | `read` | `workspaceId`*, `limit?`, `offset?` | Workspace audit trail (OWNER/ADMIN) |
 | `ordo_task_list` | `read` | `projectId?`, `workspaceId?`, `due?` (today/overdue/week), `status?`, `priority?`, `assignedToMe?`, `includeCompleted?` | List my tasks with project/workspace names (completed hidden unless `includeCompleted`) |
-| `ordo_task_create` | `tasks:write` | `title`*, `projectId`*, `description?`, `priority?`, `dueDate?` (ISO) | Create a task (owner forced to caller) |
+| `ordo_task_create` | `tasks:write` | `title`*, `projectId`*, `description?`, `priority?`, `dueDate?` (ISO), `recurrence?` {pattern, interval?, daysOfWeek?, dayOfMonth?, endDate?} | Create a task (owner forced to caller); a recurrence regenerates it on completion |
 | `ordo_task_get` | `read` | `id`* | Get a task by id |
-| `ordo_task_update` | `tasks:write` | `id`*, `title?`, `description?`, `priority?`, `status?`, `dueDate?`, `doDate?` (ISO; `""` clears) | Update a task I own |
+| `ordo_task_update` | `tasks:write` | `id`*, `title?`, `description?`, `priority?`, `status?`, `dueDate?`, `doDate?` (ISO; `""` clears), `projectId?` (move) | Update a task I own or move it to another project |
 | `ordo_task_delete` | `tasks:write` | `id`* | Permanently delete a task I own (destructive) |
+| `ordo_task_details` | `read` | `id`* | Full task view: subtasks, tags, comments, attachments |
+| `ordo_subtask_create` | `tasks:write` | `parentTaskId`*, `title`*, `description?`, `priority?`, `assigneeId?` | Add a subtask under a task (project inherited) |
+| `ordo_task_dependencies` | `read` | `id`* | `{blockedBy, blocking}` of a task |
+| `ordo_task_dependency_add` | `tasks:write` | `taskId`*, `blockingTaskId`* | Make taskId blocked by another (cycles rejected; both ends must be accessible) |
+| `ordo_task_dependency_remove` | `tasks:write` | `taskId`*, `blockingTaskId`* | Remove a dependency edge |
+| `ordo_analytics_summary` | `read` | — | Dashboard snapshot (today/week, streak, totals) |
+| `ordo_analytics_period` | `read` | `period`* (daily/weekly/monthly/range), `date?` (the day itself for daily; the week/month START otherwise), `startDate?`+`endDate?` | Metrics for a period or range |
+| `ordo_project_time_distribution` | `read` | — | Tracked minutes/percentage/tasks per project |
+| `ordo_timer_history` | `read` | `taskId?`, `type?`, `startDate?`, `endDate?`, `limit?` | My past timer sessions (filters + pagination) |
 | `ordo_task_complete` | `tasks:write` | `id`* | Mark a task completed |
 | `ordo_project_list` | `read` | `workspaceId?` | List my projects with workspace names (flags: archived, completed; workspaces in the trash are hidden) |
 | `ordo_project_create` | `projects:write` | `name`*, `workspaceId`*, `description?`, `color?`, `icon?`, `workflowId?` | Create a project (workspace MEMBER+; creator becomes owner; workflow groups it — see `ordo_workflow_list`) |
@@ -174,6 +183,15 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_habit_today` | `read` | — | Today's habits + completion status |
 | `ordo_habit_complete` | `tasks:write` | `id`*, `note?` | Complete a habit for today |
 | `ordo_objective_progress` | `read` | — | Current OKR period summary |
+| `ordo_objective_create` | `tasks:write` | `title`*, `endDate`*, `description?`, `startDate?`, `period?`, `color?`, `icon?`, `workspaceId?` | Create my objective (progress derives from key results) |
+| `ordo_objective_list` | `read` | `status?`, `period?`, `workspaceId?` | My objectives with key results |
+| `ordo_objective_get` | `read` | `id`* | One objective with key results and linked tasks |
+| `ordo_objective_update` | `tasks:write` | `id`*, `title?`, `description?`, `startDate?`, `endDate?`, `status?`, `progress?` (0–100), `color?`, `icon?` | Update my objective |
+| `ordo_objective_delete` | `tasks:write` | `id`* | Delete my objective (destructive) |
+| `ordo_key_result_create` | `tasks:write` | `objectiveId`*, `title`*, `metricType`* (PERCENTAGE/NUMBER/CURRENCY/BOOLEAN/TASK_COUNT), `targetValue`*, `startValue?`, `currentValue?`, `unit?`, `description?` | Add a measurable key result |
+| `ordo_key_result_update` | `tasks:write` | `keyResultId`*, `title?`, `currentValue?`, `targetValue?`, `startValue?`, `unit?`, `description?` | Update a key result (`currentValue` drives objective progress) |
+| `ordo_key_result_task_add` | `tasks:write` | `keyResultId`*, `taskId`*, `weight?` (0.1–10) | Link a task to a key result |
+| `ordo_key_result_task_remove` | `tasks:write` | `keyResultId`*, `taskId`* | Unlink a task from a key result |
 | `ordo_me` | `read` | — | Token owner identity |
 | `ordo_day_plan` | `read` | — | Today's plan: blocks, frozen tasks, pending changes, risk alerts (may generate a new proposal) |
 | `ordo_timer_active` | `read` | — | Currently running session (task title, type, elapsed seconds, paused) or `{active: false}` |
@@ -190,6 +208,10 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_task_tags` | `read` | `taskId`* | Tags attached to a task (task access required) |
 | `ordo_tag_add_to_task` | `tasks:write` | `taskId`*, `tagId`* | Attach a tag (task access + tag-workspace membership) |
 | `ordo_meeting_list` | `read` | `projectId?`, `limit?` (1–50) | My recent meetings, newest first (lean records: no transcripts) |
+| `ordo_meeting_get` | `read` | `id`* | One meeting in full: transcript, analysis, metadata |
+| `ordo_meeting_analyze` | `read` | `transcript`*, `meetingTitle?`, `participants?`, `durationMinutes?`, `projectContext?` | AI analysis: summary, action items, decisions, topics (no persistence) |
+| `ordo_meeting_save` | `tasks:write` | `title`*, `date`*, `durationMinutes`*, `transcript?`, `projectId?` (workspace MEMBER+), `analysis?` {summary?, keyPoints?, actionItems? [{title, priority, …}], decisions? [string], sentiment?, followUpRequired?} | Save a meeting record (analysis stored as a full MeetingAnalysis) |
+| `ordo_meeting_tasks_convert` | `tasks:write` | `actionItems`* [{title, priority, description?, assignee?, dueDate?, context?}], `projectId?`, `autoAssign?` | Turn action items into real tasks |
 | `ordo_comment_list` | `read` | `taskId`* | Comments of a task (task access required) |
 | `ordo_workspace_members` | `read` | `workspaceId`* | Members of a workspace I belong to (userId, name, role) |
 | `ordo_workspace_invite` | `workspaces:write` | `workspaceId`*, `email`*, `role?` (ADMIN/MEMBER/VIEWER) | Invite by email (sends the invitation email; OWNER/ADMIN) |
@@ -233,13 +255,17 @@ failures return `isError: true` with `{error, ...}` JSON in the text.
   nothing cached).
 - **Audit**: every successful mutating tool call — everything in
   `MUTATING_TOOLS` (`mcp-catalog.service.ts`): tasks
-  (`create|update|complete|delete|assign`), projects
+  (`create|update|complete|delete|assign`, `subtask_create`,
+  `dependency_add|remove`), projects
   (`create|update|archive|complete|delete|restore`), workspaces
   (`create|update|archive|delete|restore`, member
   `add|remove|role|leave|invite`, `invitation_cancel`,
-  `settings_update`), `ordo_comment_add`, habits (`complete|create`),
-  `ordo_day_plan_apply`, timers (`start|stop|pause|resume`),
-  `ordo_note_create`, `ordo_tag_add_to_task` — emits an `MCP_TOOL_CALL`
+  `settings_update`), objectives
+  (`create|update|delete`, key_result `create|update|task_add|task_remove`),
+  meetings (`save`, `tasks_convert`), `ordo_comment_add`, habits
+  (`complete|create`), `ordo_day_plan_apply`, timers
+  (`start|stop|pause|resume`), `ordo_note_create`,
+  `ordo_tag_add_to_task` — emits an `MCP_TOOL_CALL`
   audit event with `{tool}` metadata + user id. Reads are not logged
   (signal over noise).
 
