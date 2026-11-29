@@ -2153,6 +2153,44 @@ describe('McpCatalogService (against official SDK client)', () => {
       );
     });
 
+    it('denies custom field creation to workspace VIEWERs', async () => {
+      mockPrisma.project.findUnique.mockResolvedValue({
+        workspaceId: 'ws-1',
+      });
+      mockPrisma.workspaceMember.findUnique.mockResolvedValueOnce({
+        id: 'm-1',
+        role: 'VIEWER',
+      });
+
+      const result = await runWithMcpContext(
+        { userId: 'viewer', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_custom_field_create',
+            arguments: { projectId: 'proj-1', name: 'X', type: 'TEXT' },
+          }),
+      );
+      expect(result.isError).toBe(true);
+      expect(mockCustomFields.createCustomField).not.toHaveBeenCalled();
+    });
+
+    it('surfaces the author-only refusal on note update', async () => {
+      mockNotes.update.mockRejectedValueOnce(
+        new ForbiddenException('Only the note author can update it'),
+      );
+
+      const result = await runWithMcpContext(
+        { userId: 'intruder', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_note_update',
+            arguments: { noteId: 'note-1', content: 'hack' },
+          }),
+      );
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain('note author');
+    });
+
     it('creates a field and sets task values with MEMBER gate', async () => {
       const created = await runWithMcpContext(
         { userId: 'user-123', scopes: ['tasks:write'] },

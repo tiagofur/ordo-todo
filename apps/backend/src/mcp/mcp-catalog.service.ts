@@ -2445,8 +2445,10 @@ export class McpCatalogService implements OnModuleInit {
       },
       async (args) =>
         this.guarded('ordo_notifications', async (userId) => {
+          // Bounded fetch: the notifications table has no pruning cron,
+          // so pull at most the latest 50 and slice client-side.
           const [notifications, unreadCount] = await Promise.all([
-            this.notificationsService.findAll(userId),
+            this.notificationsService.findAll(userId, { take: 50 }),
             this.notificationsService.getUnreadCount(userId),
           ]);
           const filtered = args.unreadOnly
