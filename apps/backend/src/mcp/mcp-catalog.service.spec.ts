@@ -272,6 +272,7 @@ describe('McpCatalogService (against official SDK client)', () => {
     project: {
       findUnique: jest.fn().mockResolvedValue({ workspaceId: 'ws-1' }),
     },
+    task: { findUnique: jest.fn().mockResolvedValue(null) },
   };
   const mockAudit = { logEvent: jest.fn() };
   const mockProjectsService = {
@@ -2127,7 +2128,11 @@ describe('McpCatalogService (against official SDK client)', () => {
       expect(payloadOf(result).subTasks).toHaveLength(1);
     });
 
-    it('creates a subtask under a parent', async () => {
+    it('creates a subtask under a parent after probing access + role', async () => {
+      mockPrisma.task.findUnique.mockResolvedValueOnce({
+        project: { workspaceId: 'ws-1' },
+      });
+
       const result = await runWithMcpContext(
         { userId: 'user-123', scopes: ['tasks:write'] },
         () =>
@@ -2137,6 +2142,7 @@ describe('McpCatalogService (against official SDK client)', () => {
           }),
       );
 
+      expect(mockV1Tasks.get).toHaveBeenCalledWith('user-123', 'task-1');
       expect(mockTasksService.createSubtask).toHaveBeenCalledWith(
         'task-1',
         { title: 'Preparar slides' },
@@ -2145,8 +2151,29 @@ describe('McpCatalogService (against official SDK client)', () => {
       expect(payloadOf(result).id).toBe('task-3');
     });
 
+    it('refuses a subtask when the caller cannot reach the parent', async () => {
+      mockV1Tasks.get.mockRejectedValueOnce(
+        new ForbiddenException('You do not have access to this task'),
+      );
+
+      const result = await runWithMcpContext(
+        { userId: 'intruder', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_subtask_create',
+            arguments: { parentTaskId: 'task-foreign', title: 'Smuggle' },
+          }),
+      );
+
+      expect(result.isError).toBe(true);
+      expect(mockTasksService.createSubtask).not.toHaveBeenCalled();
+    });
+
     it('adds and removes dependencies with both ends probed', async () => {
       mockV1Tasks.get.mockResolvedValue({ id: 'task-1' });
+      mockPrisma.task.findUnique.mockResolvedValue({
+        project: { workspaceId: 'ws-1' },
+      });
 
       await runWithMcpContext(
         { userId: 'user-123', scopes: ['tasks:write'] },
@@ -2188,6 +2215,32 @@ describe('McpCatalogService (against official SDK client)', () => {
       expect(payloadOf(result).blockedBy).toEqual(['task-0']);
     });
 
+    it('does not add a dependency when the blocking task is unreachable', async () => {
+      mockPrisma.task.findUnique.mockResolvedValue({
+        project: { workspaceId: 'ws-1' },
+      });
+      // Path task passes; the blocking task probe fails.
+      mockV1Tasks.get.mockImplementation((_userId: string, id: string) =>
+        id === 'task-2'
+          ? Promise.resolve({ id })
+          : Promise.reject(
+              new ForbiddenException('You do not have access to this task'),
+            ),
+      );
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['tasks:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_task_dependency_add',
+            arguments: { taskId: 'task-1', blockingTaskId: 'task-2' },
+          }),
+      );
+
+      expect(result.isError).toBe(true);
+      expect(mockTasksService.addDependency).not.toHaveBeenCalled();
+    });
+
     it('passes recurrence on create and projectId on update', async () => {
       await runWithMcpContext(
         { userId: 'user-123', scopes: ['tasks:write'] },
@@ -2197,14 +2250,23 @@ describe('McpCatalogService (against official SDK client)', () => {
             arguments: {
               title: 'Gimnasio',
               projectId: 'proj-1',
-              recurrence: { pattern: 'DAILY' },
+              recurrence: {
+                pattern: 'WEEKLY',
+                daysOfWeek: [1, 3],
+                endDate: '2027-01-31',
+              },
             },
           }),
       );
+      // endDate arrives as a string and must reach the service as Date.
       expect(mockV1Tasks.create).toHaveBeenCalledWith(
         'user-123',
         expect.objectContaining({
-          recurrence: { pattern: 'DAILY' },
+          recurrence: {
+            pattern: 'WEEKLY',
+            daysOfWeek: [1, 3],
+            endDate: new Date('2027-01-31'),
+          },
         }),
       );
 
@@ -2327,6 +2389,9 @@ describe('McpCatalogService (against official SDK client)', () => {
     });
 
     it('saves a meeting and converts its action items to tasks', async () => {
+      mockPrisma.task.findUnique.mockResolvedValue({
+        project: { workspaceId: 'ws-1' },
+      });
       const saved = await runWithMcpContext(
         { userId: 'user-123', scopes: ['tasks:write'] },
         () =>
@@ -2337,6 +2402,12 @@ describe('McpCatalogService (against official SDK client)', () => {
               date: '2026-11-28',
               durationMinutes: 60,
               projectId: 'proj-1',
+              analysis: {
+                summary: 'Sprint en riesgo',
+                actionItems: [{ title: 'Subir fix', priority: 'HIGH' }],
+                decisions: ['Lanzar el viernes'],
+                sentiment: 'NEGATIVE',
+              },
             },
           }),
       );
@@ -2346,6 +2417,21 @@ describe('McpCatalogService (against official SDK client)', () => {
           title: 'Retro',
           duration: 60,
           projectId: 'proj-1',
+          // Strings are mapped into the full MeetingAnalysis shape that
+          // readers (frontend, getMeetingInsights) expect downstream.
+          analysis: expect.objectContaining({
+            summary: 'Sprint en riesgo',
+            sentiment: 'NEGATIVE',
+            followUpRequired: false,
+            actionItems: [
+              expect.objectContaining({
+                title: 'Subir fix',
+                priority: 'HIGH',
+                context: 'Saved via MCP',
+              }),
+            ],
+            decisions: [{ decision: 'Lanzar el viernes', context: '' }],
+          }),
         }),
       );
       expect(payloadOf(saved).id).toBe('meet-2');

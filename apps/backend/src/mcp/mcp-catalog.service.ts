@@ -28,6 +28,7 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { ProjectsService } from '../projects/projects.service';
 import { WorkflowsService } from '../workflows/workflows.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import type { MeetingAnalysis } from '../meetings/meeting-assistant.service';
 import { TimersService } from '../timers/timers.service';
 import { NotesService } from '../notes/notes.service';
 import { TagsService } from '../tags/tags.service';
@@ -739,6 +740,35 @@ export class McpCatalogService implements OnModuleInit {
   }
 
   /**
+   * Access probe + workspace-role gate for a task id: first the v1
+   * read probe (owner/assignee/workspace member, 404-first), then the
+   * role check in the task's workspace — the REST contract for task
+   * writes is TaskGuard + MEMBER+, and services like createSubtask
+   * only check parent existence, so the catalog is the gate.
+   */
+  private async assertTaskWorkspaceRole(
+    userId: string,
+    taskId: string,
+    allowed: MemberRole[],
+  ): Promise<string> {
+    await this.v1Tasks.get(userId, taskId);
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      select: { project: { select: { workspaceId: true } } },
+    });
+    if (!task) {
+      throw new NotFoundException(`Task not found: ${taskId}`);
+    }
+    const workspaceId = task.project?.workspaceId;
+    // Express tasks have no workspace: the v1 probe already scoped them
+    // to the owner, so nothing further to check.
+    if (workspaceId) {
+      await this.assertWorkspaceRole(userId, workspaceId, allowed);
+    }
+    return workspaceId;
+  }
+
+  /**
    * Workspace tools. Delegates to WorkspacesService — the same contract
    * as the REST controller — but the admin role checks that REST gets
    * from WorkspaceGuard live here (assertWorkspaceRole), because the
@@ -1387,7 +1417,7 @@ export class McpCatalogService implements OnModuleInit {
       {
         title: 'Create subtask',
         description:
-          'Add a subtask under a task I can access (project inherited from the parent).',
+          'Add a subtask under a task I can modify (project inherited from the parent). Requires workspace MEMBER or above.',
         inputSchema: z.object({
           parentTaskId: z.string().min(1),
           title: z.string().min(1),
@@ -1397,8 +1427,15 @@ export class McpCatalogService implements OnModuleInit {
         }).shape,
       },
       async (args) =>
-        this.guarded('ordo_subtask_create', (userId) =>
-          this.tasksService.createSubtask(
+        this.guarded('ordo_subtask_create', async (userId) => {
+          // REST gates this behind TaskGuard + MEMBER+; the service only
+          // checks parent existence, so the catalog is the gate.
+          await this.assertTaskWorkspaceRole(userId, args.parentTaskId, [
+            MemberRole.OWNER,
+            MemberRole.ADMIN,
+            MemberRole.MEMBER,
+          ]);
+          return this.tasksService.createSubtask(
             args.parentTaskId,
             {
               title: args.title,
@@ -1411,8 +1448,8 @@ export class McpCatalogService implements OnModuleInit {
               }),
             },
             userId,
-          ),
-        ),
+          );
+        }),
     );
 
     server.registerTool(
@@ -1444,8 +1481,13 @@ export class McpCatalogService implements OnModuleInit {
       },
       async (args) =>
         this.guarded('ordo_task_dependency_add', async (userId) => {
-          // Both endpoints of the edge must be visible to the caller.
-          await this.v1Tasks.get(userId, args.taskId);
+          // REST requires MEMBER+ on the path task; the blocking task
+          // must at least be visible to the caller.
+          await this.assertTaskWorkspaceRole(userId, args.taskId, [
+            MemberRole.OWNER,
+            MemberRole.ADMIN,
+            MemberRole.MEMBER,
+          ]);
           await this.v1Tasks.get(userId, args.blockingTaskId);
           return this.tasksService.addDependency(
             args.taskId,
@@ -1467,7 +1509,11 @@ export class McpCatalogService implements OnModuleInit {
       },
       async (args) =>
         this.guarded('ordo_task_dependency_remove', async (userId) => {
-          await this.v1Tasks.get(userId, args.taskId);
+          await this.assertTaskWorkspaceRole(userId, args.taskId, [
+            MemberRole.OWNER,
+            MemberRole.ADMIN,
+            MemberRole.MEMBER,
+          ]);
           await this.v1Tasks.get(userId, args.blockingTaskId);
           return this.tasksService.removeDependency(
             args.taskId,
@@ -1936,7 +1982,9 @@ export class McpCatalogService implements OnModuleInit {
           date: z
             .string()
             .optional()
-            .describe('ISO date: the day/week/month it belongs to'),
+            .describe(
+              'ISO date: the day itself (daily); the week/month START for weekly and monthly',
+            ),
           startDate: z.string().optional().describe('ISO date (period=range)'),
           endDate: z.string().optional().describe('ISO date (period=range)'),
         }).shape,
@@ -2441,7 +2489,7 @@ export class McpCatalogService implements OnModuleInit {
       {
         title: 'Save meeting',
         description:
-          'Save a meeting record (optionally with its AI analysis) linked to a project.',
+          'Save a meeting record (optionally with its analysis) linked to a project I belong to.',
         inputSchema: z.object({
           title: z.string().min(1),
           date: z.string().describe('ISO date of the meeting'),
@@ -2451,15 +2499,71 @@ export class McpCatalogService implements OnModuleInit {
           analysis: z
             .object({
               summary: z.string().optional(),
-              actionItems: z.array(z.string()).optional(),
+              keyPoints: z.array(z.string()).optional(),
+              actionItems: z
+                .array(
+                  z.object({
+                    title: z.string().min(1),
+                    priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']),
+                    description: z.string().optional(),
+                    assignee: z.string().optional(),
+                    dueDate: z.string().optional(),
+                    context: z.string().optional(),
+                  }),
+                )
+                .optional(),
               decisions: z.array(z.string()).optional(),
+              sentiment: z
+                .enum(['POSITIVE', 'NEUTRAL', 'NEGATIVE', 'MIXED'])
+                .optional(),
+              followUpRequired: z.boolean().optional(),
             })
             .optional(),
         }).shape,
       },
       async (args) =>
-        this.guarded('ordo_meeting_save', (userId) =>
-          this.meetingsService.saveMeeting(userId, {
+        this.guarded('ordo_meeting_save', async (userId) => {
+          if (args.projectId) {
+            // The service persists any projectId it receives; the
+            // catalog refuses projects outside the caller's workspaces.
+            const project = await this.prisma.project.findUnique({
+              where: { id: args.projectId },
+              select: { workspaceId: true },
+            });
+            if (!project) {
+              throw new NotFoundException(
+                `Project not found: ${args.projectId}`,
+              );
+            }
+            await this.assertWorkspaceRole(userId, project.workspaceId, [
+              MemberRole.OWNER,
+              MemberRole.ADMIN,
+              MemberRole.MEMBER,
+            ]);
+          }
+          // Build a full MeetingAnalysis (the service stores it verbatim
+          // and readers expect actionItems[].title, decisions[].decision…).
+          const analysis: MeetingAnalysis | undefined = args.analysis && {
+            summary: args.analysis.summary ?? '',
+            keyPoints: args.analysis.keyPoints ?? [],
+            actionItems: (args.analysis.actionItems ?? []).map((item) => ({
+              title: item.title,
+              priority: item.priority,
+              description: item.description,
+              assignee: item.assignee,
+              dueDate: item.dueDate,
+              context: item.context ?? 'Saved via MCP',
+            })),
+            decisions: (args.analysis.decisions ?? []).map((decision) => ({
+              decision,
+              context: '',
+            })),
+            participants: [],
+            topics: [],
+            sentiment: args.analysis.sentiment ?? 'NEUTRAL',
+            followUpRequired: args.analysis.followUpRequired ?? false,
+          };
+          return this.meetingsService.saveMeeting(userId, {
             title: args.title,
             date: new Date(args.date),
             duration: args.durationMinutes,
@@ -2469,11 +2573,9 @@ export class McpCatalogService implements OnModuleInit {
             ...(args.projectId !== undefined && {
               projectId: args.projectId,
             }),
-            ...(args.analysis !== undefined && {
-              analysis: args.analysis as never,
-            }),
-          }),
-        ),
+            ...(analysis && { analysis }),
+          });
+        }),
     );
 
     server.registerTool(
@@ -2500,8 +2602,24 @@ export class McpCatalogService implements OnModuleInit {
         }).shape,
       },
       async (args) =>
-        this.guarded('ordo_meeting_tasks_convert', (userId) =>
-          this.meetingsService.convertToTasks(
+        this.guarded('ordo_meeting_tasks_convert', async (userId) => {
+          if (args.projectId) {
+            const project = await this.prisma.project.findUnique({
+              where: { id: args.projectId },
+              select: { workspaceId: true },
+            });
+            if (!project) {
+              throw new NotFoundException(
+                `Project not found: ${args.projectId}`,
+              );
+            }
+            await this.assertWorkspaceRole(userId, project.workspaceId, [
+              MemberRole.OWNER,
+              MemberRole.ADMIN,
+              MemberRole.MEMBER,
+            ]);
+          }
+          return this.meetingsService.convertToTasks(
             userId,
             args.actionItems.map((item) => ({
               ...item,
@@ -2515,8 +2633,8 @@ export class McpCatalogService implements OnModuleInit {
                 autoAssign: args.autoAssign,
               }),
             },
-          ),
-        ),
+          );
+        }),
     );
   }
 

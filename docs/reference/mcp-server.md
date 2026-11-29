@@ -165,7 +165,7 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_task_dependency_add` | `tasks:write` | `taskId`*, `blockingTaskId`* | Make taskId blocked by another (cycles rejected; both ends must be accessible) |
 | `ordo_task_dependency_remove` | `tasks:write` | `taskId`*, `blockingTaskId`* | Remove a dependency edge |
 | `ordo_analytics_summary` | `read` | — | Dashboard snapshot (today/week, streak, totals) |
-| `ordo_analytics_period` | `read` | `period`* (daily/weekly/monthly/range), `date?`, `startDate?`+`endDate?` | Metrics for a period or range |
+| `ordo_analytics_period` | `read` | `period`* (daily/weekly/monthly/range), `date?` (the day itself for daily; the week/month START otherwise), `startDate?`+`endDate?` | Metrics for a period or range |
 | `ordo_project_time_distribution` | `read` | — | Tracked minutes/percentage/tasks per project |
 | `ordo_timer_history` | `read` | `taskId?`, `type?`, `startDate?`, `endDate?`, `limit?` | My past timer sessions (filters + pagination) |
 | `ordo_task_complete` | `tasks:write` | `id`* | Mark a task completed |
@@ -210,7 +210,7 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_meeting_list` | `read` | `projectId?`, `limit?` (1–50) | My recent meetings, newest first (lean records: no transcripts) |
 | `ordo_meeting_get` | `read` | `id`* | One meeting in full: transcript, analysis, metadata |
 | `ordo_meeting_analyze` | `read` | `transcript`*, `meetingTitle?`, `participants?`, `durationMinutes?`, `projectContext?` | AI analysis: summary, action items, decisions, topics (no persistence) |
-| `ordo_meeting_save` | `tasks:write` | `title`*, `date`*, `durationMinutes`*, `transcript?`, `projectId?`, `analysis?` | Save a meeting record |
+| `ordo_meeting_save` | `tasks:write` | `title`*, `date`*, `durationMinutes`*, `transcript?`, `projectId?` (workspace MEMBER+), `analysis?` {summary?, keyPoints?, actionItems? [{title, priority, …}], decisions? [string], sentiment?, followUpRequired?} | Save a meeting record (analysis stored as a full MeetingAnalysis) |
 | `ordo_meeting_tasks_convert` | `tasks:write` | `actionItems`* [{title, priority, description?, assignee?, dueDate?, context?}], `projectId?`, `autoAssign?` | Turn action items into real tasks |
 | `ordo_comment_list` | `read` | `taskId`* | Comments of a task (task access required) |
 | `ordo_workspace_members` | `read` | `workspaceId`* | Members of a workspace I belong to (userId, name, role) |
