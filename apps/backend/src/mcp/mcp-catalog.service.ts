@@ -750,7 +750,7 @@ export class McpCatalogService implements OnModuleInit {
     userId: string,
     taskId: string,
     allowed: MemberRole[],
-  ): Promise<string> {
+  ): Promise<string | undefined> {
     await this.v1Tasks.get(userId, taskId);
     const task = await this.prisma.task.findUnique({
       where: { id: taskId },
