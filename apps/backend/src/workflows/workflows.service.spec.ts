@@ -1,12 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { WorkflowsService } from './workflows.service';
+import { PrismaService } from '../database/prisma.service';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
 import { UpdateWorkflowDto } from './dto/update-workflow.dto';
 
 describe('WorkflowsService', () => {
   let service: WorkflowsService;
   let workflowRepository: any;
+  let prismaService: any;
 
   beforeEach(async () => {
     workflowRepository = {
@@ -17,6 +19,10 @@ describe('WorkflowsService', () => {
       delete: jest.fn(),
     };
 
+    prismaService = {
+      project: { count: jest.fn().mockResolvedValue(0) },
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         WorkflowsService,
@@ -24,6 +30,7 @@ describe('WorkflowsService', () => {
           provide: 'WorkflowRepository',
           useValue: workflowRepository,
         },
+        { provide: PrismaService, useValue: prismaService },
       ],
     }).compile();
 
@@ -116,6 +123,12 @@ describe('WorkflowsService', () => {
   });
 
   describe('update', () => {
+    it('refuses to list without a workspace (cross-tenant leak)', async () => {
+      await expect(service.findAll(undefined)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(workflowRepository.findByWorkspaceId).not.toHaveBeenCalled();
+    });
     it('should update workflow and return props', async () => {
       const workflowId = 'workflow-123';
       const dto: UpdateWorkflowDto = {
@@ -162,6 +175,15 @@ describe('WorkflowsService', () => {
   });
 
   describe('remove', () => {
+    it('should refuse deleting a workflow that still has projects', async () => {
+      prismaService.project.count.mockResolvedValueOnce(3);
+
+      await expect(service.remove('workflow-123')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(workflowRepository.delete).not.toHaveBeenCalled();
+    });
+
     it('should delete workflow and return success', async () => {
       const workflowId = 'workflow-123';
 

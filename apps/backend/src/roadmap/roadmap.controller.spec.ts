@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { AdminGuard } from '../admin/admin.guard';
 import { RoadmapController } from './roadmap.controller';
 import { RoadmapService } from './roadmap.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -20,9 +22,14 @@ describe('RoadmapController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RoadmapController],
-      providers: [{ provide: RoadmapService, useValue: mockService }],
+      providers: [
+        { provide: RoadmapService, useValue: mockService },
+        { provide: ConfigService, useValue: { get: () => undefined } },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(AdminGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

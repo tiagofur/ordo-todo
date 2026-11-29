@@ -19,6 +19,7 @@ import { RoadmapService } from './roadmap.service';
 import { CreateRoadmapItemDto } from './dto/create-roadmap-item.dto';
 import { UpdateRoadmapItemStatusDto } from './dto/update-roadmap-item-status.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { AdminGuard } from '../admin/admin.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { RequestUser } from '../common/types/request-user.interface';
 import { User } from '@prisma/client';
@@ -61,7 +62,7 @@ export class RoadmapController {
 
   // Admin Endpoints
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a new roadmap item (Admin)' })
   @ApiResponse({ status: 201, description: 'Item created.' })
@@ -70,7 +71,7 @@ export class RoadmapController {
   }
 
   @Patch(':id/status')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update roadmap item status (Admin)' })
   @ApiResponse({ status: 200, description: 'Status updated.' })
@@ -82,7 +83,7 @@ export class RoadmapController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a roadmap item (Admin)' })
   @ApiResponse({ status: 200, description: 'Item deleted.' })

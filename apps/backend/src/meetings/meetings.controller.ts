@@ -20,46 +20,138 @@ import {
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { RequestUser } from '../common/types/request-user.interface';
-import {
-  MeetingAssistantService,
-  ActionItem,
-  MeetingAnalysis,
-} from './meeting-assistant.service';
+import { MeetingAssistantService } from './meeting-assistant.service';
+import type { ActionItem, MeetingAnalysis } from './meeting-assistant.service';
 import { QueryMeetingsDto } from './dto/query-meetings.dto';
+import {
+  IsString,
+  IsOptional,
+  IsArray,
+  IsInt,
+  IsDateString,
+  IsBoolean,
+  Min,
+  IsEnum,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 import { toTakeSkip } from '../common/dto/pagination.dto';
 
-// DTOs
+// DTOs. These need class-validator decorators: the global ValidationPipe
+// runs with forbidNonWhitelisted, so undecorated properties 400'd every
+// request and the whole meetings write surface was dead over REST.
 class AnalyzeTranscriptDto {
+  @IsString()
   transcript: string;
+
+  @IsOptional()
+  @IsString()
   meetingTitle?: string;
+
+  @IsOptional()
+  @IsArray()
   participants?: string[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
   duration?: number;
+
+  @IsOptional()
+  @IsString()
   projectContext?: string;
 }
 
 class ExtractActionItemsDto {
+  @IsString()
   transcript: string;
+
+  @IsOptional()
+  @IsString()
   projectContext?: string;
 }
 
 class GenerateSummaryDto {
+  @IsString()
   transcript: string;
+
+  @IsOptional()
+  @IsEnum(['executive', 'detailed', 'bullet-points'])
   style?: 'executive' | 'detailed' | 'bullet-points';
 }
 
+class ConvertActionItemDto {
+  @IsString()
+  title: string;
+
+  @IsEnum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  assignee?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dueDate?: string;
+
+  @IsOptional()
+  @IsString()
+  context?: string;
+}
+
 class ConvertToTasksDto {
-  actionItems: ActionItem[];
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ConvertActionItemDto)
+  actionItems: ConvertActionItemDto[];
+
+  @IsOptional()
+  @IsString()
   projectId?: string;
+
+  @IsOptional()
+  @IsBoolean()
   autoAssign?: boolean;
 }
 
 class SaveMeetingDto {
+  @IsString()
   title: string;
+
+  @IsDateString()
   date: string;
+
+  @IsInt()
+  @Min(1)
   duration: number;
+
+  @IsOptional()
+  @IsString()
   transcript?: string;
+
+  @IsOptional()
+  @IsString()
   audioUrl?: string;
+
+  @IsOptional()
   analysis?: MeetingAnalysis;
+
+  @IsOptional()
+  @IsString()
+  projectId?: string;
+}
+
+class QuickAnalyzeDto {
+  @IsString()
+  transcript: string;
+
+  @IsOptional()
+  @IsString()
   projectId?: string;
 }
 
@@ -308,10 +400,17 @@ export class MeetingsController {
     @Body() dto: ConvertToTasksDto,
     @CurrentUser() user: RequestUser,
   ) {
-    return this.meetingService.convertToTasks(user.id, dto.actionItems, {
-      projectId: dto.projectId,
-      autoAssign: dto.autoAssign,
-    });
+    return this.meetingService.convertToTasks(
+      user.id,
+      dto.actionItems.map((item) => ({
+        ...item,
+        context: item.context ?? '',
+      })),
+      {
+        projectId: dto.projectId,
+        autoAssign: dto.autoAssign,
+      },
+    );
   }
 
   /**
@@ -435,7 +534,7 @@ export class MeetingsController {
   @ApiResponse({ status: 400, description: 'Invalid transcript' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async quickAnalyze(
-    @Body() dto: { transcript: string; projectId?: string },
+    @Body() dto: QuickAnalyzeDto,
     @CurrentUser() user: RequestUser,
   ) {
     const [summary, actionItems] = await Promise.all([

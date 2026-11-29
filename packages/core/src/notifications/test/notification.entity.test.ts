@@ -502,8 +502,10 @@ describe("Notification Entity", () => {
       expect(notification.isOlderThan(10000)).toBe(false);
     });
 
-    it("should return false if notification age equals threshold", () => {
-      const pastDate = new Date(Date.now() - 1000);
+    it("should return false if notification age is well under threshold", () => {
+      // 500ms against a 1000ms threshold: the exact-boundary version
+      // raced with test jitter under load (any elapsed ms flipped it).
+      const pastDate = new Date(Date.now() - 500);
       const notification = new Notification({
         ...validProps,
         createdAt: pastDate,

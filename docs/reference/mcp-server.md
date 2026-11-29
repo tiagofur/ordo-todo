@@ -273,6 +273,11 @@ failures return `isError: true` with `{error, ...}` JSON in the text.
 
 Two layers, same as `/v1`:
 
+On `/mcp` every request is an HTTP POST, so the bucket is chosen from
+the JSON-RPC body: `tools/list`, `ping` and unknown methods count as
+reads; a `tools/call` counts as a **write** unless the tool's scope in
+`MCP_TOOL_SCOPES` is `read`.
+
 1. **Per-token buckets** (`TokenRateLimitGuard` on `POST /mcp`):
    300 reads/min, 100 writes/min per PAT id / OAuth client (IP
    fallback). `429` with `Retry-After` + `X-RateLimit-*` headers.

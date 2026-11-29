@@ -1,4 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { Reflector } from '@nestjs/core';
+import { PrismaService } from '../database/prisma.service';
 import { NotFoundException } from '@nestjs/common';
 import { WorkflowsController } from './workflows.controller';
 import { WorkflowsService } from './workflows.service';
@@ -19,6 +21,15 @@ describe('WorkflowsController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [WorkflowsController],
       providers: [
+        { provide: Reflector, useValue: { get: () => undefined } },
+        {
+          provide: PrismaService,
+          useValue: {
+            workflowMember: { findUnique: jest.fn() },
+            workflow: { findUnique: jest.fn() },
+            taskTemplate: { findUnique: jest.fn() },
+          },
+        },
         { provide: WorkflowsService, useValue: mockWorkflowsService },
       ],
     }).compile();

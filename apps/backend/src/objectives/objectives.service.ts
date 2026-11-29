@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Logger,
@@ -37,6 +38,25 @@ export class ObjectivesService {
     this.logger.log(
       `Creating objective for user ${userId}: ${createDto.title}`,
     );
+
+    // Integrity gate: a foreign workspaceId used to be stored on the
+    // objective (read-back stays userId-scoped, but the label lied).
+    if (createDto.workspaceId) {
+      const membership = await this.prisma.workspaceMember.findUnique({
+        where: {
+          workspaceId_userId: {
+            workspaceId: createDto.workspaceId,
+            userId,
+          },
+        },
+        select: { id: true },
+      });
+      if (!membership) {
+        throw new ForbiddenException(
+          'You can only attach objectives to workspaces you belong to',
+        );
+      }
+    }
 
     const objective = Objective.create({
       title: createDto.title,

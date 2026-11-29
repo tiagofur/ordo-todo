@@ -1,8 +1,9 @@
 import {
   Injectable,
+  ForbiddenException,
+  NotFoundException,
   Logger,
   BadRequestException,
-  NotFoundException,
 } from '@nestjs/common';
 import { GeminiAIService } from '../ai/gemini-ai.service';
 import { PrismaService } from '../database/prisma.service';
@@ -86,6 +87,57 @@ export class MeetingAssistantService {
     private readonly geminiAI: GeminiAIService,
     private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * The routes that reach this service only have JwtAuthGuard, so a
+   * caller could plant meetings/tasks inside a foreign project. The
+   * MCP catalog gates this too; this is the authoritative gate.
+   */
+  private async assertProjectAccess(
+    userId: string,
+    projectId: string,
+    roles: Array<'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER'>,
+  ): Promise<void> {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { workspaceId: true },
+    });
+    if (!project) {
+      throw new NotFoundException(`Project not found: ${projectId}`);
+    }
+    const membership = await this.prisma.workspaceMember.findUnique({
+      where: {
+        workspaceId_userId: {
+          workspaceId: project.workspaceId,
+          userId,
+        },
+      },
+      select: { role: true },
+    });
+    if (!membership || !roles.includes(membership.role)) {
+      throw new ForbiddenException('You do not have access to this project');
+    }
+  }
+
+  /**
+   * Saving a meeting linked to a project requires at least VIEWER
+   * membership (no tasks are created); null/absent passes through.
+   */
+  private async resolveProjectId(
+    userId: string,
+    projectId?: string,
+  ): Promise<string | null> {
+    if (!projectId) {
+      return null;
+    }
+    await this.assertProjectAccess(userId, projectId, [
+      'OWNER',
+      'ADMIN',
+      'MEMBER',
+      'VIEWER',
+    ]);
+    return projectId;
+  }
 
   /**
    * Analyze a meeting transcript and extract insights
@@ -301,6 +353,15 @@ El resumen debe estar en español y ser profesional pero accesible.`;
       `Converting ${actionItems.length} action items to tasks...`,
     );
 
+    // Creating tasks in a project requires workspace MEMBER or above.
+    if (options.projectId) {
+      await this.assertProjectAccess(userId, options.projectId, [
+        'OWNER',
+        'ADMIN',
+        'MEMBER',
+      ]);
+    }
+
     const createdTasks: Array<{ id: string; title: string }> = [];
 
     for (const item of actionItems) {
@@ -384,7 +445,7 @@ El resumen debe estar en español y ser profesional pero accesible.`;
         transcript: data.transcript || null,
         audioUrl: data.audioUrl || null,
         analysis: data.analysis ? (data.analysis as any) : undefined,
-        projectId: data.projectId || null,
+        projectId: await this.resolveProjectId(userId, data.projectId),
       },
     });
 

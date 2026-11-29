@@ -8,6 +8,7 @@ import {
 import type { NoteRepository } from '@ordo-todo/core';
 import {
   CreateNoteUseCase,
+  NoteMembershipError,
   FindNoteUseCase,
   FindAllNotesUseCase,
   UpdateNoteUseCase,
@@ -28,11 +29,21 @@ export class NotesService {
 
   async create(createNoteDto: CreateNoteDto, authorId: string) {
     const createNoteUseCase = new CreateNoteUseCase(this.noteRepository);
-    const note = await createNoteUseCase.execute({
-      ...createNoteDto,
-      content: createNoteDto.content || '',
-      authorId,
-    });
+    let note: Awaited<ReturnType<typeof createNoteUseCase.execute>>;
+    try {
+      note = await createNoteUseCase.execute({
+        ...createNoteDto,
+        content: createNoteDto.content || '',
+        authorId,
+      });
+    } catch (error) {
+      // The use case raises plain Errors; membership failures surface
+      // as 403 instead of leaking a 500.
+      if (error instanceof NoteMembershipError) {
+        throw new ForbiddenException(error.message);
+      }
+      throw error;
+    }
     await this.indexer?.indexContent(
       'NOTE',
       String(note.id),

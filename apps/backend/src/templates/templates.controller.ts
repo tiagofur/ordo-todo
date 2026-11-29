@@ -23,13 +23,21 @@ import {
 import { TemplatesService } from './templates.service';
 import { CreateTemplateDto, UpdateTemplateDto } from './dto/template.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { TemplateGuard } from '../common/guards/template.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { MemberRole } from '@prisma/client';
 import { QueryTemplatesDto } from './dto/query-templates.dto';
 import { toTakeSkip } from '../common/dto/pagination.dto';
 
+/**
+ * Workspace-scoped via TemplateGuard; writes are ADMIN-only (the
+ * feature has no UI consumer yet and writes used to be open to any
+ * authenticated user on any workspace).
+ */
 @ApiTags('Templates')
 @ApiBearerAuth()
 @Controller('templates')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, TemplateGuard)
 export class TemplatesController {
   constructor(private readonly templatesService: TemplatesService) {}
 
@@ -39,6 +47,7 @@ export class TemplatesController {
    */
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @Roles(MemberRole.ADMIN)
   @ApiOperation({
     summary: 'Create a new template',
     description:
@@ -79,6 +88,12 @@ export class TemplatesController {
    * Requires workspaceId query parameter
    */
   @Get()
+  @Roles(
+    MemberRole.OWNER,
+    MemberRole.ADMIN,
+    MemberRole.MEMBER,
+    MemberRole.VIEWER,
+  )
   @ApiOperation({
     summary: 'Get all templates for a workspace',
     description:
@@ -136,6 +151,12 @@ export class TemplatesController {
    * Gets a specific template by ID
    */
   @Get(':id')
+  @Roles(
+    MemberRole.OWNER,
+    MemberRole.ADMIN,
+    MemberRole.MEMBER,
+    MemberRole.VIEWER,
+  )
   @ApiOperation({
     summary: 'Get template by ID',
     description:
@@ -178,6 +199,7 @@ export class TemplatesController {
    * All fields are optional - only provided fields will be updated
    */
   @Patch(':id')
+  @Roles(MemberRole.ADMIN)
   @ApiOperation({
     summary: 'Update template',
     description:
@@ -222,6 +244,7 @@ export class TemplatesController {
    * This is a permanent deletion and cannot be undone
    */
   @Delete(':id')
+  @Roles(MemberRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Delete template',

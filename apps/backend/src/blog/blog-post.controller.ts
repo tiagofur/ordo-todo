@@ -23,6 +23,7 @@ import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { AddCommentDto } from './dto/add-comment.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { AdminGuard } from '../admin/admin.guard';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { User } from '@prisma/client';
@@ -98,7 +99,7 @@ export class BlogPostController {
   }
 
   @Post('generate')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Generate a blog post using AI' })
   @ApiResponse({
@@ -111,7 +112,7 @@ export class BlogPostController {
 
   // Admin Endpoints protected by JwtAuthGuard for now
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a new blog post' })
   @ApiResponse({
@@ -123,7 +124,7 @@ export class BlogPostController {
   }
 
   @Put(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update a blog post' })
   @ApiResponse({
@@ -135,7 +136,7 @@ export class BlogPostController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a blog post' })
   @ApiResponse({
