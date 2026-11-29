@@ -37,9 +37,12 @@ services:
 
   # =============================================================================
   # PostgreSQL Database
+  # pgvector OBLIGATORIO (postgres plano no tiene la extension): la migracion
+  # 20261019_agent_embeddings crea `embedding vector(768)` + CREATE EXTENSION vector.
+  # pg17 = misma major que prod (plesk), dev y CI desde el 29-nov-2026.
   # =============================================================================
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg17
     container_name: ordo-postgres
     restart: unless-stopped
     environment:
