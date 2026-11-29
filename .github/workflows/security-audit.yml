@@ -53,10 +53,10 @@ jobs:
         run: |
           if [ -f package-lock.json ]; then
             echo "package-lock.json found, using npm ci"
-            npm ci --legacy-peer-deps
+            npm ci
           else
             echo "No package-lock.json, using npm install"
-            npm install --legacy-peer-deps
+            npm install
           fi
         env:
           PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING: 1
@@ -229,10 +229,10 @@ jobs:
         run: |
           if [ -f package-lock.json ]; then
             echo "package-lock.json found, using npm ci"
-            npm ci --legacy-peer-deps
+            npm ci
           else
             echo "No package-lock.json, using npm install"
-            npm install --legacy-peer-deps
+            npm install
           fi
         env:
           PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING: 1

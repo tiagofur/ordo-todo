@@ -32,8 +32,8 @@ jobs:
           rm -rf node_modules package-lock.json
           rm -rf apps/*/node_modules packages/*/node_modules webpage/*/node_modules
 
-          echo "Installing dependencies with --legacy-peer-deps..."
-          npm install --legacy-peer-deps
+          echo "Installing dependencies with..."
+          npm install
 
           echo "Checking if lockfile was updated..."
           if git diff --quiet package-lock.json; then
