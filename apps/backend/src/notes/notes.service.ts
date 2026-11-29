@@ -8,6 +8,7 @@ import {
 import type { NoteRepository } from '@ordo-todo/core';
 import {
   CreateNoteUseCase,
+  NoteMembershipError,
   FindNoteUseCase,
   FindAllNotesUseCase,
   UpdateNoteUseCase,
@@ -38,7 +39,7 @@ export class NotesService {
     } catch (error) {
       // The use case raises plain Errors; membership failures surface
       // as 403 instead of leaking a 500.
-      if (error.message === 'You are not a member of this workspace') {
+      if (error instanceof NoteMembershipError) {
         throw new ForbiddenException(error.message);
       }
       throw error;

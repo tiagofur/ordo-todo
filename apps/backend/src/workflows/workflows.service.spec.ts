@@ -112,7 +112,7 @@ describe('WorkflowsService', () => {
 
       workflowRepository.findByWorkspaceId.mockResolvedValue(mockWorkflows);
 
-      const result = await service.findAll('workspace-123', workspaceId);
+      const result = await service.findAll(workspaceId);
 
       expect(result).toHaveLength(2);
       expect(result[0].name).toBe('Workflow 1');
@@ -123,6 +123,12 @@ describe('WorkflowsService', () => {
   });
 
   describe('update', () => {
+    it('refuses to list without a workspace (cross-tenant leak)', async () => {
+      await expect(service.findAll(undefined)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(workflowRepository.findByWorkspaceId).not.toHaveBeenCalled();
+    });
     it('should update workflow and return props', async () => {
       const workflowId = 'workflow-123';
       const dto: UpdateWorkflowDto = {

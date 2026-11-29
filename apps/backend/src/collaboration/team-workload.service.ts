@@ -62,6 +62,20 @@ export class TeamWorkloadService {
     // Reading your own workload needs no workspace context; viewing
     // ANOTHER member's does (email + current task leak otherwise).
     if (userId === requesterId) {
+      if (
+        workspaceId &&
+        !(await this.prisma.workspaceMember.findUnique({
+          where: {
+            workspaceId_userId: { workspaceId, userId: requesterId },
+          },
+          select: { id: true },
+        }))
+      ) {
+        // You can look at your own work, but not scoped to a workspace
+        // you don't belong to (tasks you can reach there are an
+        // implementation detail of that workspace).
+        workspaceId = undefined;
+      }
       return this.collaborationRepository.getMemberWorkload(
         userId,
         workspaceId,

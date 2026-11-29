@@ -32,7 +32,9 @@ import {
   IsBoolean,
   Min,
   IsEnum,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { toTakeSkip } from '../common/dto/pagination.dto';
 
 // DTOs. These need class-validator decorators: the global ValidationPipe
@@ -78,16 +80,35 @@ class GenerateSummaryDto {
   style?: 'executive' | 'detailed' | 'bullet-points';
 }
 
+class ConvertActionItemDto {
+  @IsString()
+  title: string;
+
+  @IsEnum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  assignee?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dueDate?: string;
+
+  @IsOptional()
+  @IsString()
+  context?: string;
+}
+
 class ConvertToTasksDto {
   @IsArray()
-  actionItems: Array<{
-    title: string;
-    priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-    description?: string;
-    assignee?: string;
-    dueDate?: string;
-    context?: string;
-  }>;
+  @ValidateNested({ each: true })
+  @Type(() => ConvertActionItemDto)
+  actionItems: ConvertActionItemDto[];
 
   @IsOptional()
   @IsString()

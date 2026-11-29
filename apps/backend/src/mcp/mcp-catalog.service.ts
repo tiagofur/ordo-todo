@@ -853,9 +853,16 @@ export class McpCatalogService implements OnModuleInit {
             stats: workspace.stats ?? null,
             ...(isAdmin
               ? {
-                  settings: await this.workspacesService.getSettings(
-                    args.workspaceId,
-                  ),
+                  settings: await this.workspacesService
+                    .getSettings(args.workspaceId)
+                    .catch((error) => {
+                      // A trashed workspace hard-fails the settings
+                      // sub-read; the record itself is still useful.
+                      if (error instanceof NotFoundException) {
+                        return null;
+                      }
+                      throw error;
+                    }),
                 }
               : {}),
           };

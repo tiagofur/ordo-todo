@@ -139,10 +139,13 @@ describe('TeamWorkloadService', () => {
   });
 
   describe('getBalancingSuggestions', () => {
-    it('should return balancing suggestions', async () => {
+    it('should return balancing suggestions for a member requester', async () => {
       repository.getBalancingSuggestions.mockResolvedValue(mockSuggestions);
 
-      const result = await service.getBalancingSuggestions('ws-123');
+      const result = await service.getBalancingSuggestions(
+        'ws-123',
+        'user-123',
+      );
 
       expect(repository.getBalancingSuggestions).toHaveBeenCalledWith('ws-123');
       expect(result).toEqual(mockSuggestions);

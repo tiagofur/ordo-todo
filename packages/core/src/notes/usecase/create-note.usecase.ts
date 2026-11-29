@@ -13,6 +13,9 @@ export interface CreateNoteInput {
   color?: string;
 }
 
+/** Thrown when the author is not a member of the target workspace. */
+export class NoteMembershipError extends Error {}
+
 export class CreateNoteUseCase implements UseCase<CreateNoteInput, Note> {
   constructor(private readonly repository: NoteRepository) {}
 
@@ -30,7 +33,9 @@ export class CreateNoteUseCase implements UseCase<CreateNoteInput, Note> {
       input.authorId,
     );
     if (!member) {
-      throw new Error("You are not a member of this workspace");
+      throw new NoteMembershipError(
+        "You are not a member of this workspace"
+      );
     }
 
     const note = Note.create({
