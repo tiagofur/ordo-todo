@@ -2599,7 +2599,8 @@ export class McpCatalogService implements OnModuleInit {
       'ordo_task_custom_values_get',
       {
         title: 'Get task custom values',
-        description: 'Custom field values set on a task.',
+        description:
+          'Custom field values set on a task, each with its field name and type.',
         ...READ_ONLY,
         inputSchema: z.object({ taskId: z.string().min(1) }).shape,
       },
@@ -2636,7 +2637,7 @@ export class McpCatalogService implements OnModuleInit {
       {
         title: 'Set task custom values',
         description:
-          'Upsert custom field values on a task (values validated per field type by the service).',
+          "Upsert custom field values on a task (values validated per field type by the service; the field must belong to the task's project).",
         inputSchema: z.object({
           taskId: z.string().min(1),
           values: z

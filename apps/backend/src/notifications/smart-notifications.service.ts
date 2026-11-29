@@ -147,29 +147,33 @@ export class SmartNotificationsService {
     }
   }
 
-  @SkipOnOverlap('sendDailyPlanningReminder')
   /**
    * Notifications have no pruning: the table grows unboundedly per
-   * user and the digest tools/queries get slower over time. 90 days
-   * is generous for transient signals (deleteOlderThan was dead code
-   * until this cron).
+   * user and the digest tools/queries get slower over time. Read
+   * notifications die at 90 days; unread get 180 (a user away for a
+   * season keeps their pending reminders).
    */
+  @SkipOnOverlap('pruneOldNotifications')
   @Cron('0 4 * * *')
   async pruneOldNotifications(): Promise<void> {
+    const now = Date.now();
     const deleted = await this.prisma.notification.deleteMany({
       where: {
-        createdAt: {
-          lt: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000),
-        },
+        OR: [
+          { isRead: true, createdAt: { lt: new Date(now - 90 * 86_400_000) } },
+          {
+            isRead: false,
+            createdAt: { lt: new Date(now - 180 * 86_400_000) },
+          },
+        ],
       },
     });
     if (deleted.count > 0) {
-      this.logger.log(
-        `Pruned ${deleted.count} notifications older than 90 days`,
-      );
+      this.logger.log(`Pruned ${deleted.count} old notifications`);
     }
   }
 
+  @SkipOnOverlap('sendDailyPlanningReminder')
   @Cron('0 9 * * 1-5')
   async sendDailyPlanningReminder() {
     this.logger.log('Sending daily planning reminders...');
