@@ -15,7 +15,7 @@ x-backend-image: &backend-image ghcr.io/${GITHUB_REPOSITORY_OWNER}/ordo-todo-bac
 services:
   postgres:
     # pgvector: el schema usa `vector(768)` (migración 20261019_agent_embeddings).
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg17
     container_name: ordo-postgres
     restart: unless-stopped
     environment:
@@ -174,7 +174,9 @@ services:
 
 volumes:
   # Nombres fijos para que no dependan del nombre del directorio del proyecto.
-  # Para empezar con una BD limpia: POSTGRES_VOLUME=ordo-todo_postgres_data_v2
+  # 29-nov-2026: prod migrado a pg17 (dump/restore). El volumen real lo
+# gobierna POSTGRES_VOLUME en el .env del VPS (ahora = ordo-todo_postgres_data_v3);
+# el pg16 queda como rollback. Para una BD limpia nueva: POSTGRES_VOLUME=ordo-todo_postgres_data_v4 (nombre que aun no exista)
   postgres_data:
     name: ${POSTGRES_VOLUME:-ordo-todo_postgres_data}
   backend_uploads:
