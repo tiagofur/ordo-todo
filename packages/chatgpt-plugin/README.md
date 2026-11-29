@@ -13,6 +13,7 @@ chatgpt-plugin/
 ├── plugin.json          # manifest portable (Agent Plugins 1.0.0)
 ├── mcp.json             # servidor MCP remoto + auth OAuth
 ├── skills/
+│   ├── ordo-app/SKILL.md      # orientación: qué es Ordo, modelo, 91 tools (cargar primero)
 │   ├── ordo-day/SKILL.md      # "organiza mi día" (proposal → apply con confirmación)
 │   └── ordo-review/SKILL.md   # estado: pendientes, hábitos, objetivos (read-only)
 ├── assets/
