@@ -9,7 +9,7 @@ In development. Marketing copy follows the honesty rules in `docs/vision/promise
 ## Get started (from the repo root)
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 npm run dev --filter=@ordo-todo/webpage
 # http://localhost:3000
 ```
