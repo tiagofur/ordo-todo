@@ -24,8 +24,12 @@ version: '3.9'
 
 services:
   # PostgreSQL Database
+  # OJO: imagen pgvector (NO postgres plano) — la migración 20261019_agent_embeddings
+  # crea `embedding vector(768)` + CREATE EXTENSION vector; un postgres plano rompe
+  # las migraciones. pg17 desde el 29-nov (dump/restore desde pg16; el volumen
+  # pg16 anterior queda como rollback).
   postgres:
-    image: postgres:15-alpine
+    image: pgvector/pgvector:0.8.7-pg17
     container_name: ordo-postgres-dev
     restart: unless-stopped
     environment:
@@ -35,7 +39,7 @@ services:
     ports:
       - '5434:5432'
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data_pg17:/var/lib/postgresql/data
       - ./packages/db/prisma:/docker-entrypoint-initdb.d
     healthcheck:
       test: [ 'CMD-SHELL', 'pg_isready -U ordo' ]
@@ -163,7 +167,7 @@ services:
       - ordo-network
 
 volumes:
-  postgres_data:
+  postgres_data_pg17:
     driver: local
   redis_data:
     driver: local
