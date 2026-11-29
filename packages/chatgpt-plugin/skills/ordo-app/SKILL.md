@@ -50,8 +50,9 @@ projects.
 Two independent layers limit you:
 
 1. **Workspace role** — OWNER/ADMIN manage members, invitations,
-   settings, archive/delete of workspaces and projects; MEMBER writes
-   tasks, notes, comments, custom values; VIEWER only reads.
+   settings and custom-field definitions; archiving or deleting a
+   workspace or project requires OWNER; MEMBER writes tasks AND
+   projects, notes, comments, custom values; VIEWER only reads.
 2. **Token scopes** — `read`, `tasks:write`, `projects:write`,
    `workspaces:write`. If a call fails with a scope error, tell the
    user which scope their connection is missing.
@@ -81,9 +82,12 @@ restore/deleted` + `workflow_list` (the grouping used by create).
   `tag_add_to_task`. **Comments (2)**: `comment_list`, `comment_add`.
 - **Meetings (5)**: `meeting_list/get`, `meeting_analyze` (AI on a
   transcript), `meeting_save`, `meeting_tasks_convert`.
-- **Timers (6) & analytics (4)**: `timer_active/start/stop/pause/
+- **Timers (6) & analytics (3)**: `timer_active/start/stop/pause/
 resume/history`; `analytics_summary`, `analytics_period`,
   `project_time_distribution`.
+- **Ping (1)**: `ordo_ping` — health check.
+  resume/history`; `analytics_summary`, `analytics_period`,
+`project_time_distribution`.
 - **Search (2)**: `ordo_search` (semantic) and `ordo_search_ask`
   (AI answers in Spanish). **Day plan (2)**: `ordo_day_plan`,
   `ordo_day_plan_apply`. **Custom fields (4)**: fields
