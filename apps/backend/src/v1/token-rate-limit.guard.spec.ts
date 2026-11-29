@@ -38,6 +38,28 @@ describe('TokenRateLimitGuard', () => {
     };
   };
 
+  const mockMcpContext = (
+    body: Record<string, unknown>,
+    tokenId = 'token-1',
+  ) => {
+    const request: Record<string, unknown> = {
+      method: 'POST',
+      path: '/mcp',
+      ip: '1.2.3.4',
+      body,
+      apiToken: { id: tokenId, scopes: ['read'] },
+    };
+    const response = { header: jest.fn() };
+    return {
+      context: {
+        switchToHttp: () => ({
+          getRequest: () => request,
+          getResponse: () => response,
+        }),
+      } as unknown as ExecutionContext,
+    };
+  };
+
   it('should allow reads under the limit and set rate headers', async () => {
     const { headers, context } = mockContext('GET', 'token-1');
     mockStorage.increment.mockResolvedValue({
@@ -121,5 +143,84 @@ describe('TokenRateLimitGuard', () => {
       0,
       'v1-read',
     );
+  });
+
+  describe('/mcp JSON-RPC bucket classification', () => {
+    it('counts tools/list as a read', async () => {
+      const { context } = mockMcpContext({ method: 'tools/list' });
+      mockStorage.increment.mockResolvedValue({
+        totalHits: 1,
+        timeToExpire: 5,
+      });
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(mockStorage.increment).toHaveBeenCalledWith(
+        'pat:token-1:read',
+        60_000,
+        300,
+        0,
+        'v1-read',
+      );
+    });
+
+    it('counts a read-scoped tools/call as a read', async () => {
+      const { context } = mockMcpContext({
+        method: 'tools/call',
+        params: { name: 'ordo_task_list' },
+      });
+      mockStorage.increment.mockResolvedValue({
+        totalHits: 1,
+        timeToExpire: 5,
+      });
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(mockStorage.increment).toHaveBeenCalledWith(
+        'pat:token-1:read',
+        60_000,
+        300,
+        0,
+        'v1-read',
+      );
+    });
+
+    it('counts a write-scoped tools/call as a write', async () => {
+      const { context } = mockMcpContext({
+        method: 'tools/call',
+        params: { name: 'ordo_task_create' },
+      });
+      mockStorage.increment.mockResolvedValue({
+        totalHits: 1,
+        timeToExpire: 5,
+      });
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(mockStorage.increment).toHaveBeenCalledWith(
+        'pat:token-1:write',
+        60_000,
+        100,
+        0,
+        'v1-write',
+      );
+    });
+
+    it('defaults an unknown tools/call name to the write bucket', async () => {
+      const { context } = mockMcpContext({
+        method: 'tools/call',
+        params: { name: 'ordo_nonexistent' },
+      });
+      mockStorage.increment.mockResolvedValue({
+        totalHits: 1,
+        timeToExpire: 5,
+      });
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(mockStorage.increment).toHaveBeenCalledWith(
+        'pat:token-1:write',
+        60_000,
+        100,
+        0,
+        'v1-write',
+      );
+    });
   });
 });

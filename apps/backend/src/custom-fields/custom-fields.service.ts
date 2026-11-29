@@ -129,8 +129,16 @@ export class CustomFieldsService {
     });
     const fieldsById = new Map(fields.map((field) => [field.id, field]));
     for (const v of values) {
-      if (!fieldsById.has(v.fieldId)) {
+      const field = fieldsById.get(v.fieldId);
+      if (!field) {
         throw new NotFoundException(`Custom field ${v.fieldId} not found`);
+      }
+      // A field belongs to exactly one project: accepting fields from
+      // another project would let values reference foreign definitions.
+      if (field.projectId !== task.projectId) {
+        throw new BadRequestException(
+          `Custom field ${v.fieldId} does not belong to this task's project`,
+        );
       }
     }
 

@@ -78,6 +78,18 @@ describe('NotesService', () => {
       expect(result.workspaceId).toBe(mockNote.props.workspaceId);
       expect(result.authorId).toBe(mockNote.props.authorId);
     });
+
+    it('maps a non-member creation to ForbiddenException (not 500)', async () => {
+      mockNoteRepository.findWorkspaceMember.mockResolvedValueOnce(null);
+
+      await expect(
+        service.create(
+          { content: 'inyección', workspaceId: 'ws-foreign' },
+          'intruder',
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockNoteRepository.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('findAll', () => {

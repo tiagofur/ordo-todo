@@ -563,9 +563,9 @@ describe('McpCatalogService (against official SDK client)', () => {
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name);
 
-    for (const expected of EXPECTED_TOOLS) {
-      expect(names).toContain(expected);
-    }
+    // Strict set equality: catches BOTH missing tools and strays
+    // registered without a scope entry.
+    expect([...names].sort()).toEqual([...EXPECTED_TOOLS].sort());
   });
 
   it('should call ordo_task_list scoped to the context user', async () => {
