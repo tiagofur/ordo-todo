@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
 import { PlanLimitsService } from '../billing/plan-limits.service';
 import { ProjectsService } from './projects.service';
 import { PrismaService } from '../database/prisma.service';
@@ -7,6 +8,7 @@ describe('ProjectsService', () => {
   let service: ProjectsService;
 
   const mockProjectRepository = {
+    create: jest.fn(),
     findByWorkspaceId: jest.fn(),
     findAllByUserId: jest.fn(),
     findById: jest.fn(),
@@ -172,6 +174,43 @@ describe('ProjectsService', () => {
       const result = await service.findOne(projectId);
 
       expect(result).toBeUndefined();
+    });
+  });
+
+  describe('create', () => {
+    it('rejects a workflowId that belongs to another workspace', async () => {
+      mockPrismaService.workflow.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.create({
+          name: 'X',
+          workspaceId: 'ws-1',
+          workflowId: 'wf-foreign',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockProjectRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('creates the project owned by the caller with the default workflow', async () => {
+      mockProjectRepository.create.mockResolvedValue({
+        id: 'proj-9',
+        props: { name: 'X' },
+      });
+
+      const result = await service.create(
+        { name: 'X', workspaceId: 'ws-1' },
+        'user-123',
+      );
+
+      expect(mockProjectRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          props: expect.objectContaining({
+            ownerId: 'user-123',
+            workflowId: 'workflow-123',
+          }),
+        }),
+      );
+      expect(result).toEqual({ name: 'X' });
     });
   });
 });

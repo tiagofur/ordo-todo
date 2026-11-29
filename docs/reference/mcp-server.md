@@ -135,7 +135,7 @@ re-register.
 
 ## Tool catalog
 
-53 tools. Reads need `read`; mutations need the write scope shown.
+59 tools. Reads need `read`; mutations need the write scope shown.
 All tools scope operations to the token owner (see Permissions).
 
 | Tool | Scope | Arguments | Does |
@@ -160,10 +160,16 @@ All tools scope operations to the token owner (see Permissions).
 | `ordo_task_update` | `tasks:write` | `id`*, `title?`, `description?`, `priority?`, `status?`, `dueDate?`, `doDate?` (ISO; `""` clears) | Update a task I own |
 | `ordo_task_delete` | `tasks:write` | `id`* | Permanently delete a task I own (destructive) |
 | `ordo_task_complete` | `tasks:write` | `id`* | Mark a task completed |
-| `ordo_project_list` | `read` | `workspaceId?` | List my projects with workspace names |
-| `ordo_project_create` | `projects:write` | `name`*, `workspaceId`*, `description?` | Create a project |
-| `ordo_project_get` | `read` | `id`* | Get a project by id |
-| `ordo_project_update` | `projects:write` | `id`*, `name?`, `description?` | Update a project I own |
+| `ordo_project_list` | `read` | `workspaceId?` | List my projects with workspace names (flags: archived, completed; workspaces in the trash are hidden) |
+| `ordo_project_create` | `projects:write` | `name`*, `workspaceId`*, `description?`, `color?`, `icon?`, `workflowId?` | Create a project (workspace MEMBER+; creator becomes owner; workflow groups it — see `ordo_workflow_list`) |
+| `ordo_project_get` | `read` | `id`* | Get a project by id (workspace name included) |
+| `ordo_project_update` | `projects:write` | `id`*, `name?`, `description?`, `color?`, `icon?` | Update a project (workspace MEMBER+) |
+| `ordo_project_archive` | `projects:write` | `id`* | Toggle archived/active (workspace OWNER/ADMIN; destructive) |
+| `ordo_project_complete` | `projects:write` | `id`* | Mark a project completed, one-way (workspace MEMBER+) |
+| `ordo_project_delete` | `projects:write` | `id`* | Soft-delete a project, recoverable via restore (workspace OWNER/ADMIN; destructive) |
+| `ordo_project_restore` | `projects:write` | `id`* | Restore a soft-deleted project (workspace OWNER/ADMIN) |
+| `ordo_project_deleted` | `read` | `workspaceId`* | List the project trash of a workspace I belong to |
+| `ordo_workflow_list` | `read` | `workspaceId`* | List a workspace's project groups (workflows); ids feed `ordo_project_create` |
 | `ordo_comment_add` | `tasks:write` | `taskId`*, `content`* | Comment on a task as the caller |
 | `ordo_habit_today` | `read` | — | Today's habits + completion status |
 | `ordo_habit_complete` | `tasks:write` | `id`*, `note?` | Complete a habit for today |
@@ -225,12 +231,17 @@ failures return `isError: true` with `{error, ...}` JSON in the text.
   the OAuth refresh token (`POST /api/v1/oauth/revoke`) makes
   subsequent MCP calls `401` immediately (validated per request,
   nothing cached).
-- **Audit**: every successful mutating tool call
-  (`ordo_task_create|update|complete`,
-  `ordo_project_create|update`, `ordo_comment_add`,
-  `ordo_habit_complete`, `ordo_day_plan_apply`) emits an `MCP_TOOL_CALL` audit event with
-  `{tool}` metadata + user id. Reads are not logged (signal over
-  noise).
+- **Audit**: every successful mutating tool call — everything in
+  `MUTATING_TOOLS` (`mcp-catalog.service.ts`): tasks
+  (`create|update|complete|delete|assign`), projects
+  (`create|update|archive|complete|delete|restore`), workspaces
+  (`create|update|archive|delete|restore`, member
+  `add|remove|role|leave|invite`, `invitation_cancel`,
+  `settings_update`), `ordo_comment_add`, habits (`complete|create`),
+  `ordo_day_plan_apply`, timers (`start|stop|pause|resume`),
+  `ordo_note_create`, `ordo_tag_add_to_task` — emits an `MCP_TOOL_CALL`
+  audit event with `{tool}` metadata + user id. Reads are not logged
+  (signal over noise).
 
 ## Throttling
 

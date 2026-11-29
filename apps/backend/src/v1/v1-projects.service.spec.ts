@@ -116,6 +116,10 @@ describe('V1ProjectsService', () => {
   });
 
   it('should create for workspace members with the caller scoped', async () => {
+    mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
+      id: 'm-1',
+      role: 'MEMBER',
+    });
     mockProjectsService.create.mockResolvedValue({ id: 'proj-9' });
 
     await expect(
@@ -124,25 +128,96 @@ describe('V1ProjectsService', () => {
         workspaceId: 'ws-1',
       }),
     ).resolves.toEqual({ id: 'proj-9' });
-    expect(mockProjectsService.create).toHaveBeenCalledWith({
-      name: 'New project',
-      workspaceId: 'ws-1',
-    });
+    // The creator becomes the project owner.
+    expect(mockProjectsService.create).toHaveBeenCalledWith(
+      {
+        name: 'New project',
+        workspaceId: 'ws-1',
+      },
+      'user-123',
+    );
   });
 
-  it('should enforce ownership on update and remove', async () => {
-    mockPrismaService.project.findUnique.mockResolvedValue({
-      id: 'proj-1',
-      ownerId: 'other-user',
+  it('should refuse creating projects to workspace VIEWERs', async () => {
+    mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
+      id: 'm-1',
+      role: 'VIEWER',
     });
 
     await expect(
-      service.update('user-123', 'proj-1', { name: 'x' }),
+      service.create('viewer', {
+        name: 'Nope',
+        workspaceId: 'ws-1',
+      }),
     ).rejects.toThrow(ForbiddenException);
+    expect(mockProjectsService.create).not.toHaveBeenCalled();
+  });
+
+  it('should let workspace MEMBERs update and refuse VIEWERs (ProjectGuard parity)', async () => {
+    mockPrismaService.project.findUnique.mockResolvedValue({
+      id: 'proj-1',
+      workspaceId: 'ws-1',
+    });
+    mockProjectsService.update.mockResolvedValue({ id: 'proj-1' });
+
+    mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
+      id: 'm-1',
+      role: 'MEMBER',
+    });
+    await expect(
+      service.update('user-123', 'proj-1', { name: 'x' }),
+    ).resolves.toEqual({ id: 'proj-1' });
+
+    mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
+      id: 'm-1',
+      role: 'OWNER',
+    });
+    await expect(
+      service.update('owner', 'proj-1', { name: 'y' }),
+    ).resolves.toEqual({ id: 'proj-1' });
+
+    mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
+      id: 'm-1',
+      role: 'VIEWER',
+    });
+    await expect(
+      service.update('viewer', 'proj-1', { name: 'x' }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockProjectsService.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('should restrict remove to workspace OWNER/ADMIN (ProjectGuard parity)', async () => {
+    mockPrismaService.project.findUnique.mockResolvedValue({
+      id: 'proj-1',
+      workspaceId: 'ws-1',
+    });
+    mockProjectsService.remove.mockResolvedValue({ success: true });
+
+    mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
+      id: 'm-1',
+      role: 'MEMBER',
+    });
     await expect(service.remove('user-123', 'proj-1')).rejects.toThrow(
       ForbiddenException,
     );
-    expect(mockProjectsService.update).not.toHaveBeenCalled();
     expect(mockProjectsService.remove).not.toHaveBeenCalled();
+
+    mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
+      id: 'm-1',
+      role: 'ADMIN',
+    });
+    await expect(service.remove('admin', 'proj-1')).resolves.toEqual({
+      success: true,
+    });
+    expect(mockProjectsService.remove).toHaveBeenCalledWith('proj-1');
+  });
+
+  it('should throw NotFound on update when the project does not exist', async () => {
+    mockPrismaService.project.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.update('user-123', 'missing', { name: 'x' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(mockProjectsService.update).not.toHaveBeenCalled();
   });
 });

@@ -14,6 +14,8 @@ import { SemanticSearchService } from '../search/semantic-search.service';
 import { HabitsService } from '../habits/habits.service';
 import { ObjectivesService } from '../objectives/objectives.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
+import { ProjectsService } from '../projects/projects.service';
+import { WorkflowsService } from '../workflows/workflows.service';
 import { TimersService } from '../timers/timers.service';
 import { NotesService } from '../notes/notes.service';
 import { TagsService } from '../tags/tags.service';
@@ -84,6 +86,12 @@ const EXPECTED_TOOLS = [
   'ordo_workspace_invite',
   'ordo_workspace_invitation_cancel',
   'ordo_workspace_settings_update',
+  'ordo_project_archive',
+  'ordo_project_complete',
+  'ordo_project_delete',
+  'ordo_project_restore',
+  'ordo_project_deleted',
+  'ordo_workflow_list',
 ];
 
 describe('McpCatalogService (against official SDK client)', () => {
@@ -175,8 +183,48 @@ describe('McpCatalogService (against official SDK client)', () => {
       findMany: jest.fn().mockResolvedValue([]),
     },
     workspace: { findUnique: jest.fn().mockResolvedValue(null) },
+    project: {
+      findUnique: jest.fn().mockResolvedValue({ workspaceId: 'ws-1' }),
+    },
   };
   const mockAudit = { logEvent: jest.fn() };
+  const mockProjectsService = {
+    archive: jest.fn().mockResolvedValue({
+      id: 'proj-1',
+      name: 'Pepinillo',
+      isArchived: true,
+    }),
+    complete: jest.fn().mockResolvedValue({
+      id: 'proj-1',
+      name: 'Pepinillo',
+      completed: true,
+      completedAt: new Date('2026-11-28T10:00:00.000Z'),
+      status: 'COMPLETED',
+    }),
+    remove: jest.fn().mockResolvedValue({ success: true }),
+    restore: jest.fn().mockResolvedValue({ success: true }),
+    getDeleted: jest.fn().mockResolvedValue([
+      {
+        id: 'proj-dead',
+        props: {
+          name: 'Enterrado',
+          slug: 'enterrado',
+          deletedAt: new Date('2026-11-20T10:00:00.000Z'),
+        },
+      },
+    ]),
+  };
+  const mockWorkflowsService = {
+    findAll: jest.fn().mockResolvedValue([
+      {
+        id: 'wf-1',
+        name: 'General',
+        description: 'Default workflow',
+        color: '#6B7280',
+        position: 0,
+      },
+    ]),
+  };
   const mockNotes = {
     findAll: jest.fn().mockResolvedValue({ data: [], meta: { total: 0 } }),
     findOne: jest.fn().mockResolvedValue({ id: 'note-1' }),
@@ -310,6 +358,8 @@ describe('McpCatalogService (against official SDK client)', () => {
         { provide: TagsService, useValue: mockTags },
         { provide: MeetingAssistantService, useValue: mockMeetings },
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: ProjectsService, useValue: mockProjectsService },
+        { provide: WorkflowsService, useValue: mockWorkflowsService },
         { provide: AuthAuditService, useValue: mockAudit },
         {
           provide: TasksService,
@@ -549,6 +599,15 @@ describe('McpCatalogService (against official SDK client)', () => {
       destructiveHint: true,
     });
     expect(byName.get('ordo_workspace_create')?.annotations).toBeUndefined();
+    expect(byName.get('ordo_project_archive')?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+    });
+    expect(byName.get('ordo_project_delete')?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+    });
+    expect(byName.get('ordo_project_complete')?.annotations).toBeUndefined();
     expect(byName.get('ordo_task_delete')?.annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
@@ -1610,6 +1669,207 @@ describe('McpCatalogService (against official SDK client)', () => {
           }),
       );
       expect(denied.isError).toBe(true);
+    });
+  });
+
+  // Project tools: lifecycle reads/writes ride the v1 service (whose
+  // role checks mirror ProjectGuard); archive/complete/delete/restore
+  // are gated here with the same roles the REST controller requires.
+  describe('project tools', () => {
+    beforeEach(() => {
+      mockPrisma.project.findUnique.mockResolvedValue({
+        id: 'proj-1',
+        workspaceId: 'ws-1',
+      });
+      mockV1Projects.list.mockResolvedValue([
+        { id: 'proj-1', name: 'Pepinillo', workspaceId: 'ws-1' },
+      ]);
+    });
+
+    it('creates a project with color/icon/workflow and enriches the workspace name', async () => {
+      mockV1Projects.create.mockResolvedValue({
+        id: 'proj-9',
+        name: 'Semilla',
+        workspaceId: 'ws-1',
+      });
+      // projectContext reads the post-create listing for enrichment.
+      mockV1Projects.list.mockResolvedValue([
+        { id: 'proj-1', name: 'Pepinillo', workspaceId: 'ws-1' },
+        { id: 'proj-9', name: 'Semilla', workspaceId: 'ws-1' },
+      ]);
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['projects:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_project_create',
+            arguments: {
+              name: 'Semilla',
+              workspaceId: 'ws-1',
+              color: '#7C3AED',
+              workflowId: 'wf-1',
+            },
+          }),
+      );
+
+      expect(mockV1Projects.create).toHaveBeenCalledWith('user-123', {
+        name: 'Semilla',
+        workspaceId: 'ws-1',
+        description: undefined,
+        color: '#7C3AED',
+        workflowId: 'wf-1',
+      });
+      const payload = payloadOf(result);
+      expect(payload.id).toBe('proj-9');
+      expect(payload.workspaceName).toBe('Creapolis');
+    });
+
+    it('updates a project and returns the workspace name', async () => {
+      mockV1Projects.update.mockResolvedValue({
+        id: 'proj-1',
+        name: 'Renombrado',
+        workspaceId: 'ws-1',
+      });
+
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['projects:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_project_update',
+            arguments: { id: 'proj-1', color: '#2563EB' },
+          }),
+      );
+
+      expect(mockV1Projects.update).toHaveBeenCalledWith('user-123', 'proj-1', {
+        color: '#2563EB',
+      });
+      expect(payloadOf(result).workspaceName).toBe('Creapolis');
+    });
+
+    it('archives and restores as workspace admin, denies plain members', async () => {
+      mockPrisma.workspaceMember.findUnique.mockResolvedValue({
+        id: 'm-1',
+        role: 'ADMIN',
+      });
+
+      const archived = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['projects:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_project_archive',
+            arguments: { id: 'proj-1' },
+          }),
+      );
+      expect(mockProjectsService.archive).toHaveBeenCalledWith('proj-1');
+      expect(payloadOf(archived).archived).toBe(true);
+
+      const restored = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['projects:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_project_restore',
+            arguments: { id: 'proj-1' },
+          }),
+      );
+      expect(mockProjectsService.restore).toHaveBeenCalledWith('proj-1');
+      expect(restored.isError).toBeUndefined();
+
+      // Default membership mock is MEMBER: admin-only tools must refuse.
+      mockPrisma.workspaceMember.findUnique.mockResolvedValue({
+        id: 'm-1',
+        role: 'MEMBER',
+      });
+      for (const tool of ['ordo_project_archive', 'ordo_project_delete']) {
+        const denied = await runWithMcpContext(
+          { userId: 'user-123', scopes: ['projects:write'] },
+          () => client.callTool({ name: tool, arguments: { id: 'proj-1' } }),
+        );
+        expect(denied.isError).toBe(true);
+      }
+      expect(mockProjectsService.remove).not.toHaveBeenCalled();
+    });
+
+    it('completes a project as a plain member and audit-logs it', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['projects:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_project_complete',
+            arguments: { id: 'proj-1' },
+          }),
+      );
+
+      expect(mockProjectsService.complete).toHaveBeenCalledWith('proj-1');
+      expect(payloadOf(result).completed).toBe(true);
+      expect(mockAudit.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ tool: 'ordo_project_complete' }),
+        }),
+      );
+    });
+
+    it('lists the trash and restores from it', async () => {
+      const trash = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_project_deleted',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+
+      expect(mockProjectsService.getDeleted).toHaveBeenCalledWith('ws-1');
+      expect(payloadOf(trash).projects[0]).toEqual(
+        expect.objectContaining({ id: 'proj-dead', name: 'Enterrado' }),
+      );
+    });
+
+    it('lists workspace workflows for project grouping', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_workflow_list',
+            arguments: { workspaceId: 'ws-1' },
+          }),
+      );
+
+      expect(mockWorkflowsService.findAll).toHaveBeenCalledWith('ws-1');
+      expect(payloadOf(result).workflows[0]).toEqual(
+        expect.objectContaining({ id: 'wf-1', name: 'General' }),
+      );
+    });
+
+    it('fails with NotFound before any membership probe for missing projects', async () => {
+      mockPrisma.project.findUnique.mockResolvedValueOnce(null);
+
+      const result = await runWithMcpContext(
+        { userId: 'intruder', scopes: ['projects:write'] },
+        () =>
+          client.callTool({
+            name: 'ordo_project_archive',
+            arguments: { id: 'ghost' },
+          }),
+      );
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain('not found');
+      expect(mockPrisma.workspaceMember.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('denies project mutations without projects:write', async () => {
+      const result = await runWithMcpContext(
+        { userId: 'user-123', scopes: ['read'] },
+        () =>
+          client.callTool({
+            name: 'ordo_project_complete',
+            arguments: { id: 'proj-1' },
+          }),
+      );
+
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain('projects:write');
+      expect(mockProjectsService.complete).not.toHaveBeenCalled();
     });
   });
 });

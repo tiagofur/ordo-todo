@@ -294,7 +294,7 @@ export class AgentToolsService {
     } as CreateProjectDto;
     return {
       description: `Crear proyecto '${name}' ${where}`,
-      run: () => this.projects.create(dto),
+      run: () => this.projects.create(dto, userId),
     };
   }
 

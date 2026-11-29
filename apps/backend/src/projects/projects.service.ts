@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Inject,
   Logger,
@@ -34,7 +35,7 @@ export class ProjectsService {
     @Optional() private readonly indexer?: EmbeddingIndexerService,
   ) {}
 
-  async create(createProjectDto: CreateProjectDto) {
+  async create(createProjectDto: CreateProjectDto, userId?: string) {
     // ODD 012 S4: el plan del dueño del workspace limita sus proyectos
     await this.planLimits.assertWithinProjectLimit(
       createProjectDto.workspaceId,
@@ -49,7 +50,19 @@ export class ProjectsService {
       createProjectDto.slug || this.generateSlug(createProjectDto.name);
 
     let workflowId = createProjectDto.workflowId;
-    if (!workflowId) {
+    if (workflowId) {
+      // The workflow must group projects of the same workspace; a
+      // foreign id would silently attach the project elsewhere.
+      const workflow = await this.prisma.workflow.findFirst({
+        where: { id: workflowId, workspaceId: createProjectDto.workspaceId },
+        select: { id: true },
+      });
+      if (!workflow) {
+        throw new BadRequestException(
+          `Workflow ${workflowId} does not belong to workspace ${createProjectDto.workspaceId}`,
+        );
+      }
+    } else {
       const defaultWorkflow = await this.prisma.workflow.findFirst({
         where: { workspaceId: createProjectDto.workspaceId },
       });
@@ -72,6 +85,7 @@ export class ProjectsService {
       slug,
       color: createProjectDto.color ?? '#6B7280',
       isDeleted: false,
+      ownerId: userId ?? null,
     });
     await this.indexer?.indexContent(
       'PROJECT',

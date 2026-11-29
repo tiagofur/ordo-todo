@@ -47,7 +47,7 @@ desconexión + reintento.
 ## Release notes (borrador para el portal)
 
 **Ordo 0.1.0 — first release.** Connect Ordo to ChatGPT to organize
-your day with your real data. 53 tools over a remote MCP server with
+your day with your real data. 59 tools over a remote MCP server with
 OAuth 2.1 (PKCE): search, tasks (create, update, complete, assign,
 delete), projects, comments, tags, notes, meetings, timers, workspaces,
 habits, objectives, day planning and identity. Two skills included:

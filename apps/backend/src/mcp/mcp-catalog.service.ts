@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   OnModuleInit,
   Optional,
 } from '@nestjs/common';
@@ -23,6 +24,8 @@ import { SemanticSearchService } from '../search/semantic-search.service';
 import { HabitsService } from '../habits/habits.service';
 import { ObjectivesService } from '../objectives/objectives.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
+import { ProjectsService } from '../projects/projects.service';
+import { WorkflowsService } from '../workflows/workflows.service';
 import { TimersService } from '../timers/timers.service';
 import { NotesService } from '../notes/notes.service';
 import { TagsService } from '../tags/tags.service';
@@ -170,6 +173,10 @@ export class McpCatalogService implements OnModuleInit {
     'ordo_workspace_invite',
     'ordo_workspace_invitation_cancel',
     'ordo_workspace_settings_update',
+    'ordo_project_archive',
+    'ordo_project_complete',
+    'ordo_project_delete',
+    'ordo_project_restore',
   ]);
 
   constructor(
@@ -186,6 +193,8 @@ export class McpCatalogService implements OnModuleInit {
     private readonly habitsService: HabitsService,
     private readonly objectivesService: ObjectivesService,
     private readonly workspacesService: WorkspacesService,
+    private readonly projectsService: ProjectsService,
+    private readonly workflowsService: WorkflowsService,
     private readonly timersService: TimersService,
     private readonly notesService: NotesService,
     private readonly tagsService: TagsService,
@@ -388,6 +397,329 @@ export class McpCatalogService implements OnModuleInit {
           };
         }),
     );
+  }
+
+  /**
+   * Project tools. Read/create/update/delete delegate to the `/v1`
+   * service (whose role checks now mirror ProjectGuard: MEMBER+ writes,
+   * ADMIN+ deletes); archive/complete/restore/trash delegate to the
+   * internal ProjectsService with the catalog as the role gate — the
+   * same pattern as the workspace admin tools.
+   */
+  private registerProjectTools(server: McpServer): void {
+    server.registerTool(
+      'ordo_project_list',
+      {
+        title: 'List projects',
+        description:
+          'List my projects with their workspace id and name (disambiguates same-named projects across workspaces). Flags: archived, completed.',
+        ...READ_ONLY,
+        inputSchema: z.object({
+          workspaceId: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_project_list', async (userId) => {
+          const [projects, workspaces] = await Promise.all([
+            this.v1Projects.list(userId),
+            this.workspacesService.findAll(userId),
+          ]);
+          const workspaceNames = new Map(
+            workspaces.map((workspace) => [
+              String(workspace.id),
+              workspace.name,
+            ]),
+          );
+          // Projects of soft-deleted workspaces are gone for the app;
+          // hide them from agents too (their names resolve to null).
+          const enriched = projects
+            .filter((project) => workspaceNames.has(project.workspaceId))
+            .filter(
+              (project) =>
+                !args.workspaceId || project.workspaceId === args.workspaceId,
+            )
+            .map((project) => ({
+              ...project,
+              workspaceName: workspaceNames.get(project.workspaceId) ?? null,
+            }));
+          return { projects: enriched, totalCount: enriched.length };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_project_get',
+      {
+        title: 'Get project',
+        description:
+          'Get a project by id with its workspace name and owner id. Use ordo_project_list to find ids.',
+        ...READ_ONLY,
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_project_get', async (userId) => {
+          const project = await this.v1Projects.get(userId, args.id);
+          const context = await this.projectContext(userId);
+          return {
+            ...project,
+            workspaceName: context.get(args.id)?.workspaceName ?? null,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_project_create',
+      {
+        title: 'Create project',
+        description:
+          'Create a project in one of my workspaces (I must be MEMBER or above). The workflow groups it (get candidates with ordo_workflow_list); it defaults to the workspace first workflow.',
+        inputSchema: z.object({
+          name: z.string().min(1),
+          workspaceId: z.string().min(1),
+          description: z.string().optional(),
+          color: z.string().optional().describe('Hex color, e.g. #7C3AED'),
+          icon: z.string().optional(),
+          workflowId: z
+            .string()
+            .optional()
+            .describe('Grouping workflow; see ordo_workflow_list'),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_project_create', async (userId) => {
+          const project = await this.v1Projects.create(userId, {
+            name: args.name,
+            workspaceId: args.workspaceId,
+            description: args.description,
+            ...(args.color !== undefined && { color: args.color }),
+            ...(args.icon !== undefined && { icon: args.icon }),
+            ...(args.workflowId !== undefined && {
+              workflowId: args.workflowId,
+            }),
+          });
+          const context = await this.projectContext(userId);
+          return {
+            ...project,
+            workspaceName:
+              context.get(String(project.id))?.workspaceName ?? null,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_project_update',
+      {
+        title: 'Update project',
+        description:
+          "Update a project's name/description/color/icon (workspace MEMBER or above).",
+        inputSchema: z.object({
+          id: z.string().min(1),
+          name: z.string().min(1).optional(),
+          description: z.string().optional(),
+          color: z.string().optional().describe('Hex color, e.g. #7C3AED'),
+          icon: z.string().optional(),
+        }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_project_update', async (userId) => {
+          const project = await this.v1Projects.update(userId, args.id, {
+            ...(args.name !== undefined && { name: args.name }),
+            ...(args.description !== undefined && {
+              description: args.description,
+            }),
+            ...(args.color !== undefined && { color: args.color }),
+            ...(args.icon !== undefined && { icon: args.icon }),
+          });
+          const context = await this.projectContext(userId);
+          return {
+            ...project,
+            workspaceName: context.get(args.id)?.workspaceName ?? null,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_project_archive',
+      {
+        title: 'Archive project',
+        description:
+          'Toggle a project between archived and active (hidden from the daily flow, not deleted). Requires workspace OWNER or ADMIN.',
+        ...DESTRUCTIVE,
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_project_archive', async (userId) => {
+          const workspaceId = await this.assertProjectAccess(
+            userId,
+            args.id,
+            WORKSPACE_ADMIN_ROLES,
+            'archive',
+          );
+          const project = await this.projectsService.archive(args.id);
+          return {
+            id: args.id,
+            name: project.name,
+            archived: project.isArchived,
+            workspaceId,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_project_complete',
+      {
+        title: 'Complete project',
+        description:
+          'Mark a project completed (one-way; the app has no un-complete). Requires workspace MEMBER or above.',
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_project_complete', async (userId) => {
+          const workspaceId = await this.assertProjectAccess(
+            userId,
+            args.id,
+            [MemberRole.OWNER, MemberRole.ADMIN, MemberRole.MEMBER],
+            'complete',
+          );
+          const project = await this.projectsService.complete(args.id);
+          return {
+            id: args.id,
+            name: project.name,
+            completed: true,
+            completedAt: project.completedAt,
+            workspaceId,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_project_delete',
+      {
+        title: 'Delete project',
+        description:
+          'Soft-delete a project (recoverable with ordo_project_restore; permanent deletion is only available in the web UI). Tasks are kept but orphaned from the board. Requires workspace OWNER or ADMIN.',
+        ...DESTRUCTIVE,
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_project_delete', async (userId) => {
+          const workspaceId = await this.assertProjectAccess(
+            userId,
+            args.id,
+            WORKSPACE_ADMIN_ROLES,
+            'delete',
+          );
+          await this.projectsService.remove(args.id);
+          return { success: true, projectId: args.id, workspaceId };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_project_restore',
+      {
+        title: 'Restore project',
+        description:
+          'Restore a soft-deleted project. Requires workspace OWNER or ADMIN. Use ordo_project_deleted to find candidates.',
+        inputSchema: z.object({ id: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_project_restore', async (userId) => {
+          const workspaceId = await this.assertProjectAccess(
+            userId,
+            args.id,
+            WORKSPACE_ADMIN_ROLES,
+            'restore',
+          );
+          await this.projectsService.restore(args.id);
+          return { success: true, projectId: args.id, workspaceId };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_project_deleted',
+      {
+        title: 'List deleted projects',
+        description:
+          'List the soft-deleted projects (the trash) of a workspace I belong to.',
+        ...READ_ONLY,
+        inputSchema: z.object({ workspaceId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_project_deleted', async (userId) => {
+          await this.assertWorkspaceMember(userId, args.workspaceId);
+          const projects = await this.projectsService.getDeleted(
+            args.workspaceId,
+          );
+          return {
+            projects: projects.map((project) => ({
+              id: project.id,
+              name: project.props.name,
+              slug: project.props.slug,
+              deletedAt: project.props.deletedAt ?? null,
+            })),
+            totalCount: projects.length,
+          };
+        }),
+    );
+
+    server.registerTool(
+      'ordo_workflow_list',
+      {
+        title: 'List workflows',
+        description:
+          'List the project groups (workflows) of a workspace I belong to. Their ids are accepted by ordo_project_create.',
+        ...READ_ONLY,
+        inputSchema: z.object({ workspaceId: z.string().min(1) }).shape,
+      },
+      async (args) =>
+        this.guarded('ordo_workflow_list', async (userId) => {
+          await this.assertWorkspaceMember(userId, args.workspaceId);
+          const workflows = await this.workflowsService.findAll(
+            args.workspaceId,
+          );
+          return {
+            workflows: workflows.map((workflow) => ({
+              id: workflow.id,
+              name: workflow.name,
+              description: workflow.description ?? null,
+              color: workflow.color,
+              position: workflow.position,
+            })),
+            totalCount: workflows.length,
+          };
+        }),
+    );
+  }
+
+  /**
+   * 404-first gate for project-id tools: resolves the workspace and
+   * enforces the caller's workspace role before the service runs, so a
+   * MEMBER cannot archive/delete. A stranger gets the same
+   * not-a-member error as over REST (ids are unguessable cuids).
+   */
+  private async assertProjectAccess(
+    userId: string,
+    projectId: string,
+    allowed: MemberRole[],
+    action: string,
+  ): Promise<string> {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { workspaceId: true },
+    });
+    if (!project) {
+      throw new NotFoundException(`Project not found: ${projectId}`);
+    }
+    try {
+      await this.assertWorkspaceRole(userId, project.workspaceId, allowed);
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        throw new ForbiddenException(
+          `Only workspace ${allowed.join('/')}s can ${action} projects in it`,
+        );
+      }
+      throw error;
+    }
+    return project.workspaceId;
   }
 
   /**
@@ -978,99 +1310,6 @@ export class McpCatalogService implements OnModuleInit {
       async (args) =>
         this.guarded('ordo_task_delete', (userId) =>
           this.v1Tasks.remove(userId, args.id),
-        ),
-    );
-  }
-
-  private registerProjectTools(server: McpServer): void {
-    server.registerTool(
-      'ordo_project_list',
-      {
-        title: 'List projects',
-        description:
-          'List my projects with their workspace id and name (disambiguates same-named projects across workspaces).',
-        ...READ_ONLY,
-        inputSchema: z.object({
-          workspaceId: z.string().optional(),
-        }).shape,
-      },
-      async (args) =>
-        this.guarded('ordo_project_list', async (userId) => {
-          const [projects, workspaces] = await Promise.all([
-            this.v1Projects.list(userId),
-            this.workspacesService.findAll(userId),
-          ]);
-          const workspaceNames = new Map(
-            workspaces.map((workspace) => [
-              String(workspace.id),
-              workspace.name,
-            ]),
-          );
-          const enriched = projects
-            .filter(
-              (project) =>
-                !args.workspaceId || project.workspaceId === args.workspaceId,
-            )
-            .map((project) => ({
-              ...project,
-              workspaceName: workspaceNames.get(project.workspaceId) ?? null,
-            }));
-          return { projects: enriched, totalCount: enriched.length };
-        }),
-    );
-
-    server.registerTool(
-      'ordo_project_create',
-      {
-        title: 'Create project',
-        description: 'Create a project in one of my workspaces.',
-        inputSchema: z.object({
-          name: z.string().min(1),
-          workspaceId: z.string().min(1),
-          description: z.string().optional(),
-        }).shape,
-      },
-      async (args) =>
-        this.guarded('ordo_project_create', (userId) =>
-          this.v1Projects.create(userId, {
-            name: args.name,
-            workspaceId: args.workspaceId,
-            description: args.description,
-          }),
-        ),
-    );
-
-    server.registerTool(
-      'ordo_project_get',
-      {
-        title: 'Get project',
-        description: 'Get a project by id.',
-        ...READ_ONLY,
-        inputSchema: z.object({ id: z.string().min(1) }).shape,
-      },
-      async (args) =>
-        this.guarded('ordo_project_get', (userId) =>
-          this.v1Projects.get(userId, args.id),
-        ),
-    );
-
-    server.registerTool(
-      'ordo_project_update',
-      {
-        title: 'Update project',
-        description: 'Update a project I own.',
-        inputSchema: z.object({
-          id: z.string().min(1),
-          name: z.string().optional(),
-          description: z.string().optional(),
-        }).shape,
-      },
-      async (args) =>
-        this.guarded('ordo_project_update', (userId) =>
-          this.v1Projects.update(userId, args.id, {
-            name: args.name,
-            description: args.description,
-          }),
         ),
     );
   }

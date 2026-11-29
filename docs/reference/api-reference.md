@@ -195,7 +195,10 @@ curl -X PATCH "$API/v1/projects/proj-1" -H "$AUTH" \
 curl -X DELETE "$API/v1/projects/proj-1" -H "$AUTH" # → 204
 ```
 
-Updates and deletes require project ownership (`403` otherwise).
+Permissions mirror the app: create/update need workspace MEMBER or
+above, delete needs OWNER/ADMIN (`403` otherwise). The creator becomes
+the project `ownerId` (historical rows are backfilled to the workspace
+owner by the `20261128000000_project_owner_backfill` migration).
 
 ## Comments
 
