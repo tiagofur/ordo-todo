@@ -48,7 +48,7 @@
     "glob": "^14.0.2",
     "cron": "^4.4.2"
   },
-  "packageManager": "npm@10.9.9",
+  "packageManager": "npm@12.2.3",
   "workspaces": [
     "apps/*",
     "packages/*",
