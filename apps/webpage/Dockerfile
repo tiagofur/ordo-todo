@@ -6,7 +6,7 @@
 # lista a mano, y `turbo run build --filter=webpage` construye antes los
 # paquetes de los que depende (config, styles, ui, core…).
 # =============================================================================
-FROM node:20-alpine AS base
+FROM node:26-alpine AS base
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 ENV TURBO_TELEMETRY_DISABLED=1 NEXT_TELEMETRY_DISABLED=1
@@ -41,7 +41,7 @@ RUN DATABASE_URL=postgresql://localhost npx prisma generate --schema=packages/db
 RUN npx turbo run build --filter=@ordo-todo/webpage
 
 # -----------------------------------------------------------------------------
-FROM node:20-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
