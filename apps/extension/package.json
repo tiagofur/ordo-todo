@@ -15,29 +15,29 @@
     "postinstall": "wxt prepare"
   },
   "dependencies": {
+    "@ordo-todo/api-client": "*",
+    "@ordo-todo/core": "*",
     "@ordo-todo/i18n": "*",
-    "i18next": "^26.5.12",
+    "@ordo-todo/ui": "*",
+    "i18next": "^27.2.10",
     "i18next-browser-languagedetector": "^8.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-i18next": "^17.1.9",
-    "@ordo-todo/api-client": "*",
-    "@ordo-todo/core": "*",
-    "@ordo-todo/ui": "*",
+    "react-i18next": "^18.0.3",
     "tailwindcss-animate": "^1.0.7"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
     "jsdom": "^31.0.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.0",
-    "wxt": "^0.21.5",
-    "@wxt-dev/module-react": "^1.2.2",
-    "@tailwindcss/postcss": "^4.3.5",
-    "tailwindcss": "^4.3.5",
-    "@testing-library/jest-dom": "^7.0.1",
-    "@testing-library/react": "^16.3.3"
+    "wxt": "^0.21.5"
   }
 }
