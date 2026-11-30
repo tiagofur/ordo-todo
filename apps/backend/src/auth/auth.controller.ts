@@ -29,6 +29,7 @@ import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { LogoutDto } from './dto/logout.dto';
 import { CheckUsernameDto } from './dto/check-username.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -38,6 +39,7 @@ import {
   GoogleOAuthPlatformGuard,
 } from './guards/oauth-platform.guard';
 import { OAuthCallbackExceptionFilter } from './filters/oauth-callback-exception.filter';
+import { SessionsService } from './sessions.service';
 
 const ACCESS_COOKIE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 1 day
 const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -52,7 +54,36 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly csrfService: CsrfService,
     private readonly configService: ConfigService,
+    private readonly sessionsService: SessionsService,
   ) {}
+
+  /**
+   * Registra la sesión del dispositivo al emitir tokens (login/register).
+   * Refresh rota la sesión en AuthService; OAuth la crea en su primera
+   * rotación. Best-effort: un fallo aquí no rompe el login.
+   */
+  private async recordSession(
+    req: Request | undefined,
+    userId: string,
+    refreshToken: string,
+  ): Promise<void> {
+    try {
+      const ctx = this.extractRequestContext(req);
+      const ua = ctx?.userAgent ?? 'unknown';
+      await this.sessionsService.createSession({
+        userId,
+        refreshToken,
+        deviceInfo: {
+          deviceName: ua === 'unknown' ? 'Unknown device' : ua.slice(0, 120),
+          deviceType: /Mobi|Android|iPhone|iPad/i.test(ua) ? 'mobile' : 'web',
+          os: 'unknown',
+        },
+        ip: ctx?.ip ?? 'unknown',
+      });
+    } catch (err: any) {
+      this.logger.warn(`Session record skipped: ${err?.message}`);
+    }
+  }
 
   private extractRequestContext(
     req?: Request,
@@ -146,6 +177,8 @@ export class AuthController {
       this.authCookieOptions(REFRESH_COOKIE_MAX_AGE_MS),
     );
 
+    await this.recordSession(req, user.id, refreshToken);
+
     return { user, accessToken, refreshToken };
   }
 
@@ -205,6 +238,8 @@ export class AuthController {
       this.authCookieOptions(REFRESH_COOKIE_MAX_AGE_MS),
     );
 
+    await this.recordSession(req, user.id, refreshToken);
+
     return { user, accessToken, refreshToken };
   }
 
@@ -227,6 +262,7 @@ export class AuthController {
     @CurrentUser() user: any,
     @Req() req?: Request,
     @Res({ passthrough: true }) res?: Response,
+    @Body() body?: LogoutDto,
   ) {
     let token = req?.headers?.['authorization']?.replace('Bearer ', '');
 
@@ -234,9 +270,11 @@ export class AuthController {
       token = req.cookies['access_token'];
     }
 
-    if (token) {
+    const refreshToken = body?.refreshToken || req?.cookies?.['refresh_token'];
+
+    if (token || refreshToken) {
       try {
-        await this.authService.logout(token);
+        await this.authService.logout(token, refreshToken);
       } catch (err: any) {
         this.logger.warn(
           `Logout token blacklist skipped/failed: ${err?.message}`,

@@ -8,6 +8,7 @@ import { WorkspacesService } from '../workspaces/workspaces.service';
 import { TokenBlacklistService } from './token-blacklist.service';
 import { BcryptCryptoProvider } from './crypto/bcrypt-crypto.provider';
 import { CsrfService } from './csrf.service';
+import { SessionsService } from './sessions.service';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -78,6 +79,10 @@ describe('AuthController', () => {
             blacklist: jest.fn(),
             isBlacklisted: jest.fn(),
           },
+        },
+        {
+          provide: SessionsService,
+          useValue: { createSession: jest.fn().mockResolvedValue('session-1') },
         },
         {
           provide: CsrfService,

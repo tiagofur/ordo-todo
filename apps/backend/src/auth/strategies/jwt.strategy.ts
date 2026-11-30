@@ -40,6 +40,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Token has been revoked');
     }
 
+    if (
+      payload.sub &&
+      payload.iat &&
+      (await this.tokenBlacklistService.isUserTokenRevoked(
+        payload.sub,
+        payload.iat,
+      ))
+    ) {
+      throw new UnauthorizedException('Token has been revoked');
+    }
+
     // ODD 024: los tokens OAuth de clientes first-party (allowlist en env,
     // claim `api: 'full'`) autentican la API completa; los de clientes de
     // terceros siguen limitados a MCP (oauth.guard).

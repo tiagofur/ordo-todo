@@ -26,6 +26,7 @@ import {
 } from '@ordo-todo/core';
 import { BcryptCryptoProvider } from './crypto/bcrypt-crypto.provider';
 import { TokenBlacklistService } from './token-blacklist.service';
+import { SessionsService } from './sessions.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -53,6 +54,7 @@ export class AuthService {
     @Inject(forwardRef(() => WorkspacesService))
     private readonly workspacesService: WorkspacesService,
     private readonly tokenBlacklistService: TokenBlacklistService,
+    private readonly sessionsService: SessionsService,
     private readonly authAuditService: AuthAuditService,
     private readonly emailService: EmailService,
     private readonly planLifecycle: PlanLifecycleService,
@@ -399,6 +401,29 @@ export class AuthService {
         throw new UnauthorizedException('User not found');
       }
 
+      // Revocación por usuario (change-password / reset-password): todo
+      // token emitido antes del epoch queda invalidado aunque no esté
+      // en la blacklist por jti.
+      if (
+        await this.tokenBlacklistService.isUserTokenRevoked(
+          user.id,
+          payload.iat,
+        )
+      ) {
+        throw new UnauthorizedException('Refresh token has been revoked');
+      }
+
+      // Sesiones: si el usuario ya tiene registros de sesión, el refresh
+      // debe pertenecer a una viva (revocar dispositivo mata su refresh).
+      // Tokens legacy sin sesión pasan hasta su primera rotación.
+      const hasSessions = await this.sessionsService.hasAnySession(user.id);
+      if (
+        hasSessions &&
+        !(await this.sessionsService.isValidSession(refreshToken))
+      ) {
+        throw new UnauthorizedException('Session has been revoked');
+      }
+
       // Invalidate the consumed refresh token (single-use refresh token rotation)
       await this.tokenBlacklistService.blacklist(refreshToken);
 
@@ -428,6 +453,28 @@ export class AuthService {
           ) ?? '7d') as StringValue,
         },
       );
+
+      // Rotación de sesión: el nuevo refresh hereda el dispositivo de la
+      // sesión anterior; la vieja queda revocada. Sin sesión previa (token
+      // legacy) se crea la primera aquí.
+      const oldSession =
+        await this.sessionsService.getSessionByRefreshToken(refreshToken);
+      await this.sessionsService.createSession({
+        userId: user.id,
+        refreshToken: newRefreshToken,
+        deviceInfo: oldSession
+          ? {
+              deviceName: oldSession.deviceName,
+              deviceType: oldSession.deviceType,
+              os: oldSession.os,
+              browser: oldSession.browser,
+            }
+          : { deviceName: 'Unknown device', deviceType: 'web', os: 'unknown' },
+        ip: oldSession?.ip ?? 'unknown',
+      });
+      if (oldSession) {
+        await this.sessionsService.revokeSession(user.id, oldSession.id);
+      }
 
       return {
         accessToken,
@@ -662,15 +709,24 @@ export class AuthService {
   }
 
   /**
-   * Logout user and blacklist their access token
-   *
-   * @param accessToken - JWT access token to revoke
-   * @returns Promise that resolves when logout is complete
+   * Logout user and blacklist their access AND refresh tokens, and revoke the
+   * corresponding session record if present.
+   * Sin revocar el refresh, la sesión podía reanudarse hasta 7 días
+   * después del logout.
    */
-  async logout(accessToken: string): Promise<void> {
+  async logout(accessToken?: string, refreshToken?: string): Promise<void> {
     try {
-      // Add token to blacklist to prevent reuse
-      await this.tokenBlacklistService.blacklist(accessToken);
+      if (accessToken) {
+        await this.tokenBlacklistService.blacklist(accessToken);
+      }
+      if (refreshToken) {
+        await this.tokenBlacklistService.blacklist(refreshToken);
+        const session =
+          await this.sessionsService.getSessionByRefreshToken(refreshToken);
+        if (session && !session.isRevoked) {
+          await this.sessionsService.revokeSession(session.userId, session.id);
+        }
+      }
     } catch (error) {
       this.logger.error('Failed to logout user', error);
       throw new UnauthorizedException('Failed to logout');
@@ -706,6 +762,11 @@ export class AuthService {
     await this.userRepository.updateProps(user, {
       password: hashedPassword,
     });
+
+    // Revocar todas las sesiones existentes: un refresh token robado no
+    // puede sobrevivir al cambio de contraseña.
+    await this.tokenBlacklistService.revokeAllUserTokens(userId);
+    await this.sessionsService.revokeAllSessions(userId);
 
     return {
       success: true,
@@ -810,6 +871,10 @@ export class AuthService {
       // JD-001: consume the reset token so it cannot be replayed during
       // its remaining lifetime.
       await this.tokenBlacklistService.blacklist(resetPasswordDto.token);
+
+      // Igual que change-password: ninguna sesión previa sobrevive al reset.
+      await this.tokenBlacklistService.revokeAllUserTokens(user.id);
+      await this.sessionsService.revokeAllSessions(user.id);
 
       this.logger.log(
         `Password reset successfully completed for user: ${user.id}`,
