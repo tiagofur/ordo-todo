@@ -17,6 +17,8 @@ describe('TokenBlacklistService', () => {
     const mockRedisService = {
       set: jest.fn(),
       exists: jest.fn(),
+      existsStrict: jest.fn(),
+      get: jest.fn().mockResolvedValue(undefined),
       delPattern: jest.fn(),
       healthCheck: jest.fn(),
     };
@@ -118,12 +120,12 @@ describe('TokenBlacklistService', () => {
       });
 
       // Mock Redis exists to return true
-      jest.spyOn(redisService, 'exists').mockResolvedValue(true);
+      jest.spyOn(redisService, 'existsStrict').mockResolvedValue(true);
 
       const result = await service.isBlacklisted(mockToken);
 
       expect(result).toBe(true);
-      expect(redisService.exists).toHaveBeenCalledWith(
+      expect(redisService.existsStrict).toHaveBeenCalledWith(
         'blacklist:token:token-123',
       );
     });
@@ -137,7 +139,7 @@ describe('TokenBlacklistService', () => {
       });
 
       // Mock Redis exists to return false
-      jest.spyOn(redisService, 'exists').mockResolvedValue(false);
+      jest.spyOn(redisService, 'existsStrict').mockResolvedValue(false);
 
       const result = await service.isBlacklisted(mockToken);
 
@@ -151,7 +153,7 @@ describe('TokenBlacklistService', () => {
       const result = await service.isBlacklisted('invalid-token');
 
       expect(result).toBe(false);
-      expect(redisService.exists).not.toHaveBeenCalled();
+      expect(redisService.existsStrict).not.toHaveBeenCalled();
     });
   });
 
@@ -226,7 +228,7 @@ describe('TokenBlacklistService', () => {
 
       // Mock Redis operations
       jest.spyOn(redisService, 'set').mockResolvedValue(undefined);
-      jest.spyOn(redisService, 'exists').mockResolvedValue(true);
+      jest.spyOn(redisService, 'existsStrict').mockResolvedValue(true);
 
       // Blacklist the token
       await service.blacklist(mockToken);
@@ -239,7 +241,7 @@ describe('TokenBlacklistService', () => {
 
       expect(isBlacklisted).toBe(true);
       expect(redisService.set).toHaveBeenCalled();
-      expect(redisService.exists).toHaveBeenCalled();
+      expect(redisService.existsStrict).toHaveBeenCalled();
     });
 
     it('should handle token expiration correctly', async () => {

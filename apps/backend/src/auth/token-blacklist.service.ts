@@ -26,7 +26,13 @@ import { RedisService } from '../cache/redis.service';
 export class TokenBlacklistService {
   private readonly logger = new Logger(TokenBlacklistService.name);
   private readonly TOKEN_PREFIX = 'blacklist:token:';
+  private readonly USER_PREFIX = 'blacklist:user:';
   private readonly inMemoryBlacklist = new Map<string, number>();
+  // Epoch de revocación por usuario (change-password / reset): todo token
+  // emitido antes del epoch queda revocado. Espejo en memoria para que un
+  // outage de Redis no resucite tokens revocados en esta instancia.
+  private readonly inMemoryUserEpochs = new Map<string, number>();
+  private readonly USER_EPOCH_TTL_SECONDS = 8 * 24 * 3600;
 
   constructor(
     private readonly jwtService: JwtService,
@@ -112,8 +118,10 @@ export class TokenBlacklistService {
 
       const redisKey = `${this.TOKEN_PREFIX}${jti}`;
 
-      // Check if token exists in Redis blacklist
-      const isBlacklisted = await this.redisService.exists(redisKey);
+      // Check if token exists in Redis blacklist. existsStrict propaga
+      // errores: si Redis está caído, NO afirmar "no revocado" en silencio;
+      // el espejo en memoria de arriba ya cubrió las revocaciones locales.
+      const isBlacklisted = await this.redisService.existsStrict(redisKey);
 
       if (isBlacklisted) {
         this.logger.debug(`Token ${jti} is blacklisted`);
@@ -124,6 +132,56 @@ export class TokenBlacklistService {
       this.logger.error('Failed to check token blacklist status', error);
       return false;
     }
+  }
+
+  /**
+   * Revoca TODOS los tokens (access/refresh) emitidos antes de ahora para
+   * un usuario. Se usa al cambiar/restablecer la contraseña: una sesión
+   * comprometida no puede sobrevivir al cambio de credenciales.
+   */
+  async revokeAllUserTokens(userId: string): Promise<void> {
+    const epoch = Date.now();
+    this.inMemoryUserEpochs.set(userId, epoch);
+    try {
+      await this.redisService.set(
+        `${this.USER_PREFIX}${userId}`,
+        epoch,
+        this.USER_EPOCH_TTL_SECONDS,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to persist user revocation epoch for ${userId}`,
+        error,
+      );
+    }
+  }
+
+  /**
+   * ¿Fue este token emitido antes del último epoch de revocación del usuario?
+   * @param issuedAtSeconds - claim `iat` del JWT (segundos)
+   */
+  async isUserTokenRevoked(
+    userId: string,
+    issuedAtSeconds?: number,
+  ): Promise<boolean> {
+    if (!issuedAtSeconds) return false;
+
+    let epoch = this.inMemoryUserEpochs.get(userId);
+    if (epoch === undefined) {
+      try {
+        const raw = await this.redisService.get<number>(
+          `${this.USER_PREFIX}${userId}`,
+        );
+        if (raw) {
+          epoch = Number(raw);
+          this.inMemoryUserEpochs.set(userId, epoch);
+        }
+      } catch {
+        // Redis caído: solo el espejo local puede responder.
+      }
+    }
+
+    return epoch !== undefined && issuedAtSeconds * 1000 < epoch;
   }
 
   /**

@@ -72,12 +72,10 @@ export class RedisService implements OnModuleInit {
       const redisOptions: Redis.RedisClientOptions = {
         url: redisUrl,
         socket: {
-          reconnectStrategy: (retries) => {
-            if (retries > 10) {
-              return new Error('Redis reconnection failed');
-            }
-            return Math.min(retries * 100, 3000);
-          },
+          // Nunca rendirse: antes devolvía Error tras 10 reintentos (~20s)
+          // y el cliente quedaba muerto para siempre → blacklist fail-open
+          // permanente tras un outage breve. Backoff con techo de 5s.
+          reconnectStrategy: (retries) => Math.min(retries * 200, 5000),
         },
         database: 0,
       };
@@ -98,8 +96,19 @@ export class RedisService implements OnModuleInit {
 
       // Set up error handlers
       this.client.on('error', (err) => {
+        this.isConnected = false;
         this.logger.error('Redis client error:', err);
         this.metrics.errors++;
+      });
+
+      // Estado de conexión real: sin esto, isConnected quedaba true tras
+      // un outage y exists()/get() devolvían falsos negativos en silencio.
+      this.client.on('end', () => {
+        this.isConnected = false;
+      });
+
+      this.client.on('ready', () => {
+        this.isConnected = true;
       });
 
       this.subscriber.on('error', (err) => {
@@ -315,6 +324,51 @@ export class RedisService implements OnModuleInit {
     } catch (error) {
       this.logger.error(`Redis EXISTS error for key ${key}:`, error);
       return false;
+    }
+  }
+
+  /**
+   * Existencia con errores propagados (para seguridad: token blacklist).
+   * A diferencia de exists(), un outage NO se traduce en "no existe":
+   * el caller decide el fallback (p. ej. espejo en memoria).
+   */
+  async existsStrict(key: string): Promise<boolean> {
+    if (!this.isConnected) {
+      throw new Error('Redis not connected');
+    }
+    const result = await this.client.exists(key);
+    return result === 1;
+  }
+
+  /** Añade un miembro a un set (índice de sesiones por usuario). */
+  async sAdd(key: string, member: string, ttl?: number): Promise<void> {
+    if (!this.isConnected) return;
+    try {
+      await this.client.sAdd(key, member);
+      if (ttl) await this.client.expire(key, ttl);
+    } catch (error) {
+      this.logger.error(`Redis SADD error for key ${key}:`, error);
+    }
+  }
+
+  /** Miembros de un set; array vacío si Redis no está disponible. */
+  async sMembers(key: string): Promise<string[]> {
+    if (!this.isConnected) return [];
+    try {
+      return await this.client.sMembers(key);
+    } catch (error) {
+      this.logger.error(`Redis SMEMBERS error for key ${key}:`, error);
+      return [];
+    }
+  }
+
+  /** Elimina un miembro de un set. */
+  async sRem(key: string, member: string): Promise<void> {
+    if (!this.isConnected) return;
+    try {
+      await this.client.sRem(key, member);
+    } catch (error) {
+      this.logger.error(`Redis SREM error for key ${key}:`, error);
     }
   }
 
