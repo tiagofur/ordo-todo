@@ -132,6 +132,10 @@ export function createHooks(config: CreateHooksConfig) {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: queryKeys.currentUser });
         queryClient.invalidateQueries({ queryKey: queryKeys.userProfile });
+        // auth-provider mantiene su propia cache con la key literal
+        // ['currentUser']; sin invalidarla, topbar/ForceAuthentication/
+        // useIsAdmin quedan con la identidad vieja hasta un reload.
+        queryClient.invalidateQueries({ queryKey: ['currentUser'] });
       },
     });
   }

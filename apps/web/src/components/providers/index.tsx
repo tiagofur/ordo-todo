@@ -3,8 +3,13 @@
 import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "@ordo-todo/auth-provider";
 import { Toaster } from "@ordo-todo/ui";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { TimerProvider } from "./timer-provider";
 import { TimerSettingsProvider } from "./timer-settings-provider";
 import { DevToolsProvider } from "./devtools-provider";
@@ -18,6 +23,28 @@ import {
 
 interface ProvidersProps {
   children: React.ReactNode;
+}
+
+/**
+ * Teardown de sesión expirada: el api-client dispara `ordo:session-expired`
+ * cuando el refresh con cookie falla. Sin esto la UI quedaba autenticada
+ * con una sesión muerta (cada mutación 401, sin redirect).
+ */
+function SessionExpiryHandler() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
+  useEffect(() => {
+    const onExpired = () => {
+      queryClient.clear();
+      const locale = window.location.pathname.split("/")[1] || "en";
+      router.replace(`/${locale}/login`);
+    };
+    window.addEventListener("ordo:session-expired", onExpired);
+    return () => window.removeEventListener("ordo:session-expired", onExpired);
+  }, [queryClient, router]);
+
+  return null;
 }
 
 export function Providers({ children }: ProvidersProps) {
@@ -54,6 +81,7 @@ export function Providers({ children }: ProvidersProps) {
             if (event === "logout") invalidateCsrfToken();
           }}
         >
+          <SessionExpiryHandler />
           <TimerSettingsProvider>
             <TimerProvider>
               <DevToolsProvider>

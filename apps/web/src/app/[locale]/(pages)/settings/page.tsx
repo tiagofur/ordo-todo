@@ -101,7 +101,21 @@ export default function SettingsPage() {
     setTheme(newTheme);
     const mappedTheme =
       newTheme === "system" ? "AUTO" : newTheme === "dark" ? "DARK" : "LIGHT";
-    updatePreferences.mutate({ theme: mappedTheme });
+    persistPreferences({ theme: mappedTheme });
+  };
+
+  // El toast de éxito solo se muestra cuando el backend confirma; antes
+  // se mostraba "Guardado" aunque la mutación fallara (pérdida silenciosa
+  // de configuración). El error siempre se surfacea.
+  const persistPreferences = (
+    payload: Record<string, any>,
+    successMessage?: string,
+  ) => {
+    updatePreferences.mutate(payload, {
+      onSuccess: () =>
+        toast.success(successMessage ?? t("settingsSaved") ?? "Ajuste guardado"),
+      onError: () => toast.error("No se pudo guardar el ajuste"),
+    });
   };
 
   const handleTimerChange = (newTimerSettings: Parameters<typeof updateSettings>[0]) => {
@@ -121,27 +135,25 @@ export default function SettingsPage() {
       backendPayload.autoStartPomodoros = newTimerSettings.autoStartPomodoros;
 
     if (Object.keys(backendPayload).length > 0) {
-      updatePreferences.mutate(backendPayload);
+      persistPreferences(backendPayload);
     }
-    toast.success(t("settingsSaved") || "Ajuste guardado");
   };
 
   const handleAmbientAutoChange = (enabled: boolean) => {
     setAmbientAudioAuto(enabled);
     localStorage.setItem("ordo-ambient-auto", String(enabled));
-    updatePreferences.mutate({
+    persistPreferences({
       focusAudio: {
         auto: enabled,
         volume: ambientVolume,
       },
     });
-    toast.success(t("settingsSaved") || "Ajuste guardado");
   };
 
   const handleAmbientVolumeChange = (vol: number) => {
     setAmbientVolume(vol);
     localStorage.setItem("ordo-ambient-volume", String(vol));
-    updatePreferences.mutate({
+    persistPreferences({
       focusAudio: {
         auto: ambientAudioAuto,
         volume: vol,
@@ -152,8 +164,10 @@ export default function SettingsPage() {
   const handleAIPreferenceChange = (
     newAiPreferences: Partial<UpdatePreferencesDto>
   ) => {
-    updatePreferences.mutate(newAiPreferences);
-    toast.success(t("settingsSaved") || "Ajustes guardados");
+    persistPreferences(
+      newAiPreferences,
+      t("settingsSaved") || "Ajustes guardados",
+    );
   };
 
   const currentAggressiveness = userPreferences?.aiAggressiveness ?? 5;
