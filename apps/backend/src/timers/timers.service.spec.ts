@@ -33,6 +33,7 @@ describe('TimersService', () => {
   const mockAnalyticsRepository = {
     findByDate: jest.fn(),
     save: jest.fn(),
+    incrementMetrics: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockAIProfileRepository = {
@@ -157,6 +158,54 @@ describe('TimersService', () => {
       const result = await service.start(startTimerDto, userId);
 
       expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'WORK');
+    });
+
+    it('records work metrics for the auto-stopped previous session (B8)', async () => {
+      const userId = 'user-123';
+      const stoppedProps = {
+        id: 'old-session',
+        userId,
+        type: 'WORK',
+        duration: 12,
+        endedAt: new Date(),
+        wasCompleted: false,
+        wasInterrupted: true,
+      };
+      const previousActive = {
+        props: {
+          id: 'old-session',
+          userId,
+          type: 'WORK',
+          startedAt: new Date(),
+        },
+        stop: jest.fn().mockReturnValue({ props: stoppedProps }),
+      };
+      (service as any).timerRepository.findActiveSession.mockResolvedValue(
+        previousActive,
+      );
+
+      const newSession = {
+        props: {
+          id: 'new-session',
+          userId,
+          type: 'WORK',
+          startedAt: new Date(),
+        },
+      };
+      jest
+        .spyOn(StartTimerUseCase.prototype, 'execute')
+        .mockResolvedValue(newSession as any);
+      const updateMetricsSpy = jest.spyOn(
+        UpdateDailyMetricsUseCase.prototype,
+        'execute',
+      );
+
+      await service.start({ taskId: 'task-123' }, userId);
+
+      expect(previousActive.stop).toHaveBeenCalled();
+      expect(updateMetricsSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ minutesWorked: 12, pomodorosCompleted: 0 }),
+      );
     });
   });
 
@@ -392,7 +441,7 @@ describe('TimersService', () => {
       expect(result).toEqual(mockSession.props);
     });
 
-    it('should not track metrics when session not completed', async () => {
+    it('tracks work time but no pomodoro when session not completed', async () => {
       const userId = 'user-123';
       const stopTimerDto = {
         sessionId: 'session-123',
@@ -421,7 +470,14 @@ describe('TimersService', () => {
       const result = await service.stop(stopTimerDto, userId);
 
       expect(executeSpy).toHaveBeenCalledWith(userId, false);
-      expect(updateMetricsSpy).not.toHaveBeenCalled();
+      // B8 (ODD 026): el tiempo trabajado cuenta aunque no se complete;
+      // lo que no se cuenta es el pomodoro.
+      expect(updateMetricsSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          minutesWorked: 10,
+          pomodorosCompleted: 0,
+        }),
+      );
       expect(result).toEqual(mockSession.props);
     });
 
@@ -592,6 +648,44 @@ describe('TimersService', () => {
         oldSession: mockOldSession.props,
         newSession: mockNewSession.props,
       });
+    });
+
+    it('records work metrics for the split old session (B8)', async () => {
+      const userId = 'user-123';
+      const mockOldSession = {
+        props: {
+          id: 'old-session-123',
+          userId,
+          taskId: 'old-task-123',
+          type: 'WORK',
+          duration: 8,
+          endedAt: new Date(),
+          wasCompleted: true,
+        },
+      };
+      const mockNewSession = {
+        props: {
+          id: 'new-session-123',
+          userId,
+          taskId: 'new-task-123',
+          type: 'WORK',
+          startedAt: new Date(),
+        },
+      };
+      jest.spyOn(SwitchTaskUseCase.prototype, 'execute').mockResolvedValue({
+        oldSession: mockOldSession as any,
+        newSession: mockNewSession as any,
+      });
+      const updateMetricsSpy = jest.spyOn(
+        UpdateDailyMetricsUseCase.prototype,
+        'execute',
+      );
+
+      await service.switchTask({ newTaskId: 'new-task-123' }, userId);
+
+      expect(updateMetricsSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ minutesWorked: 8, pomodorosCompleted: 1 }),
+      );
     });
   });
 
