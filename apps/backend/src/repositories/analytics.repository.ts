@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { DailyMetrics as PrismaDailyMetrics } from '@prisma/client';
-import { DailyMetrics, AnalyticsRepository } from '@ordo-todo/core';
+import {
+  DailyMetrics,
+  AnalyticsRepository,
+  DailyMetricsDeltas,
+} from '@ordo-todo/core';
 import { PrismaService } from '../database/prisma.service';
 
 @Injectable()
@@ -50,6 +54,77 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository {
       create: data,
       update: data,
     });
+  }
+
+  async incrementMetrics(
+    userId: string,
+    date: Date,
+    deltas: DailyMetricsDeltas,
+  ): Promise<void> {
+    const increments = {
+      tasksCreated: deltas.tasksCreated ?? 0,
+      tasksCompleted: deltas.tasksCompleted ?? 0,
+      subtasksCompleted: deltas.subtasksCompleted ?? 0,
+      minutesWorked: deltas.minutesWorked ?? 0,
+      pomodorosCompleted: deltas.pomodorosCompleted ?? 0,
+      shortBreaksCompleted: deltas.shortBreaksCompleted ?? 0,
+      longBreaksCompleted: deltas.longBreaksCompleted ?? 0,
+      breakMinutes: deltas.breakMinutes ?? 0,
+    };
+    const focusScore =
+      deltas.focusScore !== undefined
+        ? Math.max(0, Math.min(1, deltas.focusScore))
+        : undefined;
+
+    const update = {
+      tasksCreated: { increment: increments.tasksCreated },
+      tasksCompleted: { increment: increments.tasksCompleted },
+      subtasksCompleted: { increment: increments.subtasksCompleted },
+      minutesWorked: { increment: increments.minutesWorked },
+      pomodorosCompleted: { increment: increments.pomodorosCompleted },
+      shortBreaksCompleted: { increment: increments.shortBreaksCompleted },
+      longBreaksCompleted: { increment: increments.longBreaksCompleted },
+      breakMinutes: { increment: increments.breakMinutes },
+      ...(focusScore !== undefined ? { focusScore } : {}),
+    };
+
+    try {
+      await this.prisma.dailyMetrics.upsert({
+        where: { userId_date: { userId, date } },
+        create: {
+          userId,
+          date,
+          ...increments,
+          ...(focusScore !== undefined ? { focusScore } : {}),
+        },
+        update,
+      });
+    } catch (error: any) {
+      // Dos primeros-writes del día concurrentes corren el create del
+      // upsert (P2002); la fila ya existe → aplicar como update puro.
+      if (error?.code === 'P2002') {
+        await this.prisma.dailyMetrics.update({
+          where: { userId_date: { userId, date } },
+          data: update,
+        });
+      } else {
+        throw error;
+      }
+    }
+
+    // Clamp de la entidad: los contadores decrementables nunca quedan < 0.
+    if (increments.tasksCompleted < 0) {
+      await this.prisma.dailyMetrics.updateMany({
+        where: { userId, date, tasksCompleted: { lt: 0 } },
+        data: { tasksCompleted: 0 },
+      });
+    }
+    if (increments.subtasksCompleted < 0) {
+      await this.prisma.dailyMetrics.updateMany({
+        where: { userId, date, subtasksCompleted: { lt: 0 } },
+        data: { subtasksCompleted: 0 },
+      });
+    }
   }
 
   async findByDate(userId: string, date: Date): Promise<DailyMetrics | null> {

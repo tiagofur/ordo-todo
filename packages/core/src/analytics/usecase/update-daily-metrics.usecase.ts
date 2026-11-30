@@ -1,5 +1,8 @@
 import { DailyMetrics } from "../model/daily-metrics.entity";
-import { AnalyticsRepository } from "../provider/analytics.repository";
+import {
+    AnalyticsRepository,
+    DailyMetricsDeltas,
+} from "../provider/analytics.repository";
 
 export interface UpdateDailyMetricsInput {
     userId: string;
@@ -23,75 +26,36 @@ export class UpdateDailyMetricsUseCase {
         const normalizedDate = new Date(input.date);
         normalizedDate.setHours(0, 0, 0, 0);
 
-        // Find or create daily metrics
-        let metrics = await this.analyticsRepository.findByDate(input.userId, normalizedDate);
-
-        if (!metrics) {
-            metrics = DailyMetrics.create({
-                userId: input.userId,
-                date: normalizedDate,
-            });
-        }
-
-        // Apply increments
-        if (input.tasksCreated) {
-            for (let i = 0; i < input.tasksCreated; i++) {
-                metrics = metrics.incrementTasksCreated();
-            }
-        }
-
-        if (input.tasksCompleted) {
-            for (let i = 0; i < Math.abs(input.tasksCompleted); i++) {
-                if (input.tasksCompleted > 0) {
-                    metrics = metrics.incrementTasksCompleted();
-                } else {
-                    metrics = metrics.decrementTasksCompleted();
-                }
-            }
-        }
-
-        if (input.subtasksCompleted) {
-            for (let i = 0; i < Math.abs(input.subtasksCompleted); i++) {
-                if (input.subtasksCompleted > 0) {
-                    metrics = metrics.incrementSubtasksCompleted();
-                } else {
-                    metrics = metrics.decrementSubtasksCompleted();
-                }
-            }
-        }
-
-        if (input.minutesWorked) {
-            metrics = metrics.addMinutesWorked(input.minutesWorked);
-        }
-
-        if (input.pomodorosCompleted) {
-            for (let i = 0; i < input.pomodorosCompleted; i++) {
-                metrics = metrics.incrementPomodoros();
-            }
-        }
-
-        if (input.shortBreaksCompleted) {
-            for (let i = 0; i < input.shortBreaksCompleted; i++) {
-                metrics = metrics.incrementShortBreaks();
-            }
-        }
-
-        if (input.longBreaksCompleted) {
-            for (let i = 0; i < input.longBreaksCompleted; i++) {
-                metrics = metrics.incrementLongBreaks();
-            }
-        }
-
-        if (input.breakMinutes) {
-            metrics = metrics.addBreakMinutes(input.breakMinutes);
-        }
-
+        // Incrementos atómicos en el repositorio (antes: findByDate →
+        // mutar entidad → save con valores absolutos; dos writers
+        // concurrentes se pisaban y el primer write del día podía dar
+        // P2002 → 500 en stop/complete).
+        const deltas: DailyMetricsDeltas = {};
+        if (input.tasksCreated) deltas.tasksCreated = input.tasksCreated;
+        if (input.tasksCompleted) deltas.tasksCompleted = input.tasksCompleted;
+        if (input.subtasksCompleted) deltas.subtasksCompleted = input.subtasksCompleted;
+        if (input.minutesWorked) deltas.minutesWorked = input.minutesWorked;
+        if (input.pomodorosCompleted) deltas.pomodorosCompleted = input.pomodorosCompleted;
+        if (input.shortBreaksCompleted) deltas.shortBreaksCompleted = input.shortBreaksCompleted;
+        if (input.longBreaksCompleted) deltas.longBreaksCompleted = input.longBreaksCompleted;
+        if (input.breakMinutes) deltas.breakMinutes = input.breakMinutes;
         if (input.focusScore !== undefined) {
-            metrics = metrics.updateFocusScore(input.focusScore);
+            deltas.focusScore = Math.max(0, Math.min(1, input.focusScore));
         }
 
-        // Save and return
-        await this.analyticsRepository.save(metrics);
-        return metrics;
+        await this.analyticsRepository.incrementMetrics(
+            input.userId,
+            normalizedDate,
+            deltas,
+        );
+
+        const metrics = await this.analyticsRepository.findByDate(
+            input.userId,
+            normalizedDate,
+        );
+        return metrics ?? DailyMetrics.create({
+            userId: input.userId,
+            date: normalizedDate,
+        });
     }
 }

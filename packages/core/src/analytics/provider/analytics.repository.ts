@@ -1,6 +1,24 @@
 import { DailyMetrics } from "../model/daily-metrics.entity";
 
 /**
+ * Incrementos atómicos para DailyMetrics. Los campos numéricos se SUMAN
+ * al valor persistido (a nivel de BD, no read-modify-write); focusScore
+ * es un valor absoluto (0..1) last-write-wins. tasksCompleted y
+ * subtasksCompleted admiten negativos (reopen de tareas) con clamp a 0.
+ */
+export interface DailyMetricsDeltas {
+  tasksCreated?: number;
+  tasksCompleted?: number;
+  subtasksCompleted?: number;
+  minutesWorked?: number;
+  pomodorosCompleted?: number;
+  shortBreaksCompleted?: number;
+  longBreaksCompleted?: number;
+  breakMinutes?: number;
+  focusScore?: number;
+}
+
+/**
  * Repository interface for DailyMetrics entity persistence operations.
  *
  * This interface defines the contract for analytics data access, providing methods
@@ -87,6 +105,19 @@ export interface AnalyticsRepository {
    * ```
    */
   save(metrics: DailyMetrics): Promise<void>;
+
+  /**
+   * Aplica incrementos atómicos sobre las métricas del día (crea la fila
+   * si no existe). A diferencia de save(), no pisa valores absolutos:
+   * dos writers concurrentes (stop de timer + complete de tarea, o dos
+   * dispositivos) suman en vez de perderse, y el primer write del día no
+   * explota con P2002.
+   */
+  incrementMetrics(
+    userId: string,
+    date: Date,
+    deltas: DailyMetricsDeltas,
+  ): Promise<void>;
 
   /**
    * Finds daily metrics for a specific user and date.
