@@ -4,6 +4,7 @@ import {
   ExecutionContext,
   ForbiddenException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { CsrfService } from '../../auth/csrf.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
@@ -28,6 +29,7 @@ export class CsrfGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly csrfService: CsrfService,
+    private readonly configService: ConfigService,
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
@@ -56,7 +58,16 @@ export class CsrfGuard implements CanActivate {
     }
 
     const url: string = request.url ?? request.route?.path ?? '';
-    if (url.startsWith('/auth/') || url === '/auth') {
+    // request.url trae el global prefix (p. ej. /api/v1/auth/change-password);
+    // la exención /auth/* debe compararse contra la ruta SIN prefijo, o
+    // nunca matchea y las mutaciones /auth con cookie (change-password)
+    // reciben 403 aunque el cliente no envíe token en /auth.
+    const prefix = this.configService.get<string>('API_PREFIX') ?? '';
+    const path =
+      prefix && url.startsWith(`/${prefix}/`)
+        ? url.slice(prefix.length + 1)
+        : url;
+    if (path.startsWith('/auth/') || path === '/auth') {
       return true;
     }
 
