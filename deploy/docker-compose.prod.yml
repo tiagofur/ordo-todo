@@ -183,7 +183,7 @@ services:
     working_dir: /app/packages/db
     command: >
       sh -c "
-        npx -y prisma@7 migrate deploy --schema=prisma/schema.prisma &&
+        npx -y prisma@7.10.1 migrate deploy --schema=prisma/schema.prisma &&
         echo 'Migrations completed successfully!'
       "
     networks:

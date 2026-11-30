@@ -78,10 +78,18 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ordo_todo_test
 
+      # Los workspaces tipan contra packages/*/dist (exports de tipos) y
+      # dist no está commiteado: sin este build, un runner limpio falla
+      # check-types con TS2307 y el gate fail-closed bloquearía todo deploy
+      # (hallazgo del revisor independiente en #583). Mismo build que el
+      # job `packages` de ci.yml.
+      - name: Build shared packages
+        run: npx turbo run build --filter='./packages/*'
+
       # La deuda histórica de lint/TS que justificaba los `|| true` está pagada:
       # `npm run lint --workspaces --if-present` y `npm run check-types
-      # --workspaces --if-present` salen 0 (verificado 30-nov-2026). El deploy
-      # vuelve a ser fail-closed, igual que las migraciones.
+      # --workspaces --if-present` salen 0 (verificado 30-nov-2026, con los
+      # paquetes compartidos buildeados). El deploy es fail-closed.
       - name: Lint
         run: npm run lint --workspaces --if-present
 

@@ -1,6 +1,6 @@
 # ODD 026 — Auditoría de producción y fixes (bugs, lógica, fugas, pérdida de datos)
 
-> **Estado**: 🚧 EN EJECUCIÓN — auditoría completa; tandas 1 (F1–F10) y 2 (P0 seguridad/datos + offline honesto, F11–F22) aplicadas y verificadas; quedan P1 (decisiones owner) y resto de P0/P2
+> **Estado**: 🚧 EN EJECUCIÓN — auditoría completa; tandas 1 (F1–F10) y 2 (P0 seguridad/datos + offline honesto, F11–F22) aplicadas y verificadas; quedan P1 (decisiones owner) y resto de P0/P2. **Entrega**: cadena de PRs stacked #583–#594 (este commit, #583, solo incluye infra + este doc; los fixes de código llegan en los PRs siguientes de la cadena).
 > **Fecha**: 2026-11-30 · **Origen**: request owner en chat (L1)
 > **Alcance**: monorepo completo (backend, web, desktop, native, extension, webpage, infra/CI/deploy)
 
