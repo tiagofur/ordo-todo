@@ -97,11 +97,18 @@ export class TimersService {
       this.timerRepository,
       this.taskRepository,
     );
+    // El use case auto-detiene la sesión previa como interrumpida; su
+    // tiempo trabajado debe contar en analytics (antes se descartaba).
+    const previousActive = await this.timerRepository.findActiveSession(userId);
     const session = await startTimerUseCase.execute(
       userId,
       startTimerDto.taskId,
       startTimerDto.type ?? 'WORK',
     );
+    if (previousActive) {
+      const stopped = previousActive.stop(new Date(), false, true);
+      await this.recordWorkMetrics(stopped, userId, false);
+    }
     // Best-effort Slack status sync (opt-in per team; never blocks timers).
     if (this.slackFocus) {
       const endsAt = new Date(Date.now() + 25 * 60 * 1000);
@@ -191,56 +198,42 @@ export class TimersService {
       throw error;
     }
 
-    // Auto-track metrics if session was completed
-    if (stopTimerDto.wasCompleted && session.props.duration) {
+    // Auto-track metrics. El tiempo trabajado cuenta aunque la sesión no
+    // se marque completada (stop sin completar, auto-stop, switch-task):
+    // antes solo se registraba con wasCompleted=true y el resto del
+    // trabajo real se descartaba de analytics.
+    if (session.props.duration) {
       const sessionType = session.props.type;
       const duration = session.props.duration; // in minutes
-      const totalPauseTime = session.props.totalPauseTime ?? 0; // in seconds
-      const pauseCount = session.props.pauseCount ?? 0;
 
       // Track work sessions (WORK or CONTINUOUS)
       if (sessionType === 'WORK' || sessionType === 'CONTINUOUS') {
-        // Calculate focus score. `duration` ya excluye las pausas
-        // (TimeSession.stop: activeSeconds = total - pausas), así que NO
-        // debe restarse totalPauseTime otra vez (doble resta → score 0).
-        const totalWorkSeconds = duration * 60;
-        const calculateFocusScore = new CalculateFocusScoreUseCase();
-        const focusScore = calculateFocusScore.execute({
-          totalWorkSeconds,
-          totalPauseSeconds: Math.max(0, totalPauseTime),
-          pauseCount: Math.max(0, pauseCount),
-        });
-
-        // Update daily metrics
-        const updateMetrics = new UpdateDailyMetricsUseCase(
-          this.analyticsRepository,
-        );
-        await updateMetrics.execute({
+        await this.recordWorkMetrics(
+          session,
           userId,
-          date: session.props.endedAt ?? new Date(),
-          minutesWorked: duration,
-          pomodorosCompleted: sessionType === 'WORK' ? 1 : 0,
-          focusScore,
-        });
+          stopTimerDto.wasCompleted ?? false,
+        );
 
-        // Learn from this session to improve AI recommendations
-        try {
-          const learnFromSession = new LearnFromSessionUseCase(
-            this.aiProfileRepository,
-          );
-          await learnFromSession.execute({ session });
-        } catch (error) {
-          // Don't fail the entire stop operation if learning fails
-          console.error('Failed to learn from session:', error);
-        }
+        if (stopTimerDto.wasCompleted) {
+          // Learn from this session to improve AI recommendations
+          try {
+            const learnFromSession = new LearnFromSessionUseCase(
+              this.aiProfileRepository,
+            );
+            await learnFromSession.execute({ session });
+          } catch (error) {
+            // Don't fail the entire stop operation if learning fails
+            console.error('Failed to learn from session:', error);
+          }
 
-        // Award XP for Pomodoro
-        if (sessionType === 'WORK' && session.props.wasCompleted) {
-          await this.gamificationService.awardPomodoroCompletion(userId);
+          // Award XP for Pomodoro
+          if (sessionType === 'WORK' && session.props.wasCompleted) {
+            await this.gamificationService.awardPomodoroCompletion(userId);
+          }
         }
       } else if (
-        sessionType === 'SHORT_BREAK' ||
-        sessionType === 'LONG_BREAK'
+        stopTimerDto.wasCompleted &&
+        (sessionType === 'SHORT_BREAK' || sessionType === 'LONG_BREAK')
       ) {
         // Track break sessions
         const updateMetrics = new UpdateDailyMetricsUseCase(
@@ -261,6 +254,46 @@ export class TimersService {
     }
 
     return session.props;
+  }
+
+  /**
+   * Registra tiempo trabajado + focus score de una sesión WORK/CONTINUOUS.
+   * Usado por stop (completada o no), auto-stop al iniciar otra sesión y
+   * switch-task. `duration` ya excluye pausas (TimeSession.stop); se
+   * ignoran duraciones no positivas (pausas manipuladas podían producir
+   * negativos que corrompían DailyMetrics).
+   */
+  private async recordWorkMetrics(
+    session: any,
+    userId: string,
+    wasCompleted: boolean,
+  ) {
+    const sessionType = session.props.type;
+    const duration = session.props.duration;
+    if (
+      (sessionType !== 'WORK' && sessionType !== 'CONTINUOUS') ||
+      !duration ||
+      duration <= 0
+    ) {
+      return;
+    }
+    const totalPauseTime = session.props.totalPauseTime ?? 0;
+    const pauseCount = session.props.pauseCount ?? 0;
+    const focusScore = new CalculateFocusScoreUseCase().execute({
+      totalWorkSeconds: duration * 60,
+      totalPauseSeconds: Math.max(0, totalPauseTime),
+      pauseCount: Math.max(0, pauseCount),
+    });
+    const updateMetrics = new UpdateDailyMetricsUseCase(
+      this.analyticsRepository,
+    );
+    await updateMetrics.execute({
+      userId,
+      date: session.props.endedAt ?? new Date(),
+      minutesWorked: duration,
+      pomodorosCompleted: wasCompleted && sessionType === 'WORK' ? 1 : 0,
+      focusScore,
+    });
   }
 
   async pause(pauseTimerDto: PauseTimerDto, userId: string) {
@@ -299,6 +332,9 @@ export class TimersService {
       switchTaskDto.type ?? 'WORK',
       switchTaskDto.splitReason ?? 'TASK_SWITCH',
     );
+    // El split marca la sesión vieja como completada: su tiempo trabajado
+    // cuenta en analytics (antes se descartaba por completo).
+    await this.recordWorkMetrics(oldSession, userId, true);
     return {
       oldSession: oldSession.props,
       newSession: newSession.props,
