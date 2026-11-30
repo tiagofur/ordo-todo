@@ -6,6 +6,12 @@
 #   npm run test:e2e
 #   docker-compose -f docker-compose.test.yml down
 
+# Project name propio: sin él, compose usa el nombre del directorio
+# (ordo-todo) y el servicio `postgres` colisiona con el del stack dev:
+# `up -d postgres` RECREABA ordo-postgres-dev con la config de test
+# (mismo volumen, otras credenciales/red), dejando al backend dev sin BD.
+name: ordo-todo-test
+
 version: '3.8'
 
 services:
