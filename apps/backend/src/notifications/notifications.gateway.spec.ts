@@ -2,6 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationsGateway } from './notifications.gateway';
 import { JwtService } from '@nestjs/jwt';
 import { Socket, Server } from 'socket.io';
+import { PrismaService } from '../database/prisma.service';
+import { TokenBlacklistService } from '../auth/token-blacklist.service';
 
 describe('NotificationsGateway', () => {
   let gateway: NotificationsGateway;
@@ -36,6 +38,18 @@ describe('NotificationsGateway', () => {
       providers: [
         NotificationsGateway,
         { provide: JwtService, useValue: mockJwtService },
+        {
+          provide: PrismaService,
+          useValue: {
+            user: {
+              findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
+            },
+          },
+        },
+        {
+          provide: TokenBlacklistService,
+          useValue: { isBlacklisted: jest.fn().mockResolvedValue(false) },
+        },
       ],
     }).compile();
 
