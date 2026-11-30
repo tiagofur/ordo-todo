@@ -40,6 +40,7 @@ describe('TasksService', () => {
   const mockAnalyticsRepository = {
     findByDate: jest.fn(),
     save: jest.fn(),
+    incrementMetrics: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockPrismaService = {
