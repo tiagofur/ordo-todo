@@ -47,7 +47,7 @@ export class TemplatesController {
    */
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @Roles(MemberRole.ADMIN)
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN)
   @ApiOperation({
     summary: 'Create a new template',
     description:
@@ -199,7 +199,7 @@ export class TemplatesController {
    * All fields are optional - only provided fields will be updated
    */
   @Patch(':id')
-  @Roles(MemberRole.ADMIN)
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN)
   @ApiOperation({
     summary: 'Update template',
     description:
@@ -244,7 +244,7 @@ export class TemplatesController {
    * This is a permanent deletion and cannot be undone
    */
   @Delete(':id')
-  @Roles(MemberRole.ADMIN)
+  @Roles(MemberRole.OWNER, MemberRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Delete template',

@@ -30,7 +30,7 @@ export interface CreateTemplateDto {
     isPublic?: boolean;
 }
 
-export interface UpdateTemplateDto extends Partial<CreateTemplateDto> { }
+export type UpdateTemplateDto = Partial<Omit<CreateTemplateDto, 'workspaceId'>>;
 
 export function useTemplates(workspaceId?: string) {
     return useQuery({

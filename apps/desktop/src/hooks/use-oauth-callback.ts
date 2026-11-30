@@ -60,7 +60,11 @@ export function useOAuthCallback() {
       // Solo el callback OAuth legítimo (ordo://auth/callback). Antes
       // cualquier ordo://...?access_token=... fijaba la sesión (session
       // fixation desde una web o proceso local).
-      if (parsed.host !== "auth" || parsed.pathname !== "/callback") {
+      if (
+        parsed.protocol !== "ordo:" ||
+        parsed.host !== "auth" ||
+        parsed.pathname !== "/callback"
+      ) {
         return;
       }
       parsed.searchParams.forEach((val, key) => {

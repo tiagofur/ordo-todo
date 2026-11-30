@@ -51,6 +51,19 @@ const routes = [
     path: "/share/task/:token",
     element: <SharedTaskPage />,
   },
+  // Stateless mini-timer / floating timer presenter windows: mounted outside
+  // ProtectedRoute so the hidden Tauri `timer` window never spawns a duplicate
+  // TimerProvider, never double-fires tray actions, and never locks onto #/auth.
+  {
+    path: "/timer/floating",
+    element: <TimerFloating />,
+  },
+  {
+    // Ventana nativa del mini-timer (tauri.conf.json → /index.html#/mini-timer).
+    // Sin esta ruta la ventana caía al 404.
+    path: "/mini-timer",
+    element: <TimerFloating />,
+  },
   {
     element: <ProtectedRoute />,
     children: [
@@ -184,16 +197,6 @@ const routes = [
       {
         path: "focus",
         element: <LazyFocusMode />,
-      },
-      {
-        path: "timer/floating",
-        element: <TimerFloating />,
-      },
-      {
-        // Ventana nativa del mini-timer (tauri.conf.json → /index.html#/mini-timer).
-        // Sin esta ruta la ventana caía al 404.
-        path: "mini-timer",
-        element: <TimerFloating />,
       },
     ],
   },
