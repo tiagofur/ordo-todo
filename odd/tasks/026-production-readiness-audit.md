@@ -58,6 +58,18 @@
 
 **P0 restante (no abordado esta sesión)**: B5 OAuth social sin state/PKCE (login CSRF), B7 DailyMetrics atómico, B8 tiempo descartado en interrupt/switch, D4 refresh race entre ventanas desktop, W timer sound/username fail-open/collab socket stale rooms/estimatedMinutes/hydration dashboard, M13-M18 desktop, B1 (P1 decisión), billing B6 (P1 decisión).
 
+## Tercera tanda — P0 restante (B5/B7/B8/D4 + quick wins)
+
+| # | Fix | Archivos | Evidencia |
+|---|---|---|---|
+| F23 | **DailyMetrics atómico (B7)**: nuevo `incrementMetrics` en la interfaz core + implementaciones Prisma (backend Y web server repo) con `increment` a nivel BD, retry P2002 en el primer write del día y clamp a 0 de contadores decrementables. El use case ya no hace read-modify-write con valores absolutos (increments perdidos + 500 bajo concurrencia). | `packages/core` (provider+usecase), `apps/backend/src/repositories/analytics.repository.ts`, `apps/web/src/server/repositories/analytics.prisma.ts` | core 519/519, backend 1702, e2e timers-metrics ✅ |
+| F24 | **Tiempo trabajado ya no se descarta (B8)**: stop sin completar, auto-stop al iniciar otra sesión y switch-task registran minutos+focus (pomodoro solo si completada). Duraciones no positivas se ignoran (pausas manipuladas → negativos que corrompían métricas). | `timers.service.ts` (+helper recordWorkMetrics), specs (test actualizado + 2 regresiones) | e2e: 10 min sin completar → minutesWorked=10/pomodoros=0; segunda sesión acumula 15/1 ✅ |
+| F25 | **OAuth social con state nonce (B5, login CSRF)**: el guard siembra nonce aleatorio en cookie httpOnly `oauth_state_nonce` (10 min) y lo añade al state; el callback lo verifica con timing-safe compare y rechaza sin match. Un code+state del atacante ya no puede loguear a la víctima en su cuenta. Blacklist: sin Redis configurado usa solo el espejo (sin error por request). | `oauth-platform.guard.ts`+spec, `auth.controller.ts`+spec, `redis.service.ts`, `token-blacklist.service.ts`+spec | guard spec 10/10, controller CSRF tests, e2e oauth-consent ✅ |
+| F26 | **Mutex de refresh entre ventanas desktop (D4)**: `DesktopApiClient.refreshToken` con lock+resultado en localStorage; main+mini-timer ya no compiten por el refresh single-use (la perdedora adopta el resultado publicado, sin 401→logout doble). | `apps/desktop/src/lib/api-client.ts` + test nuevo (2 instancias, 1 llamada de red) | vitest desktop 14 files/125 ✅ |
+| F27 | **Quick wins web/ui**: `estimatedMinutes` inválido ya no bloquea el submit en silencio (error visible + aria-invalid + mensaje zod); dashboard sin hydration mismatch (rama horaria tras montar, determinista en SSR). | `packages/ui create-task-dialog.tsx`, `dashboard/page.tsx` | gate 46/46 ✅ |
+
+**P0 restante tras esta tanda**: web mediums (sonidos del timer autoplay+leak de AudioContext, username check fail-open, collaboration socket re-une rooms stale tras reconnect) + inventario MEDIUM/LOW del doc. **P1 (decisiones owner)**: borrado de cuenta en cascada, billing invoice.paid, Android keystore/iOS App Group.
+
 ## Hallazgos pendientes (verificados en código por las auditorías; spot-check local de los críticos)
 
 ### Backend — CRITICAL / HIGH
@@ -167,3 +179,4 @@
 - **L1** (2026-11-30, owner, verbatim): "revisa la app por bugs, fallos de logica, fuga de memoria o perdida de datos... que funciones no estan implementadas total o parcialmente, etc.. tenemos ya que dejar esta app 100% funcional a produccion"
 - **L2** (2026-11-30, sesión): auditoría completa (3 agentes + verificación local), baseline verde, F1–F10 aplicados y verificados. Incidente operativo: el compose de test sin nombre de proyecto recreó el postgres dev (F7 lo corrige); stack dev restaurado y migración pendiente aplicada (F8), sin pérdida de datos.
 - **L3** (2026-11-30, owner): elige "P0 seguridad/datos" + "Offline: UI honesta ya". Tanda 2 (F11–F22) aplicada: revocación de refresh/sesiones reales/WS/Redis, teardown de sesión web, settings honestos, offline honesto con guard de mutaciones, templates/tray/delete desktop, deep-link path check. Evidencia: e2e auth-revocation 5/5, suite e2e completa, gate turbo types+tests+build, cargo check.
+- **L4** (2026-11-30, sesión): "sigamos" → tanda 1 commiteada en 10 work-units (rama fix/production-readiness-026) + tanda 3 (F23–F27): DailyMetrics atómico, tiempo en interrupt/switch, OAuth state nonce, mutex refresh desktop, quick wins ui/web. Evidencia: e2e 18/18 suites 158 tests, backend 1702, core 519, desktop 125, gate turbo 46/46. Hallazgo colateral: web tiene su propio PrismaAnalyticsRepository (src/server/repositories) que también implementa la interfaz core — actualizado en F23.

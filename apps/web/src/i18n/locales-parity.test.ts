@@ -23,12 +23,16 @@ function keyPaths(value: unknown, prefix = ''): string[] {
 }
 
 describe('locale parity (@ordo-todo/i18n)', () => {
-  it('has CreateTask.validation.titleRequired in every locale', () => {
+  it('has CreateTask.validation keys in every locale', () => {
     for (const locale of ['en', 'es', 'pt-br']) {
       const messages = load(locale) as Record<string, any>;
       expect(
         messages?.CreateTask?.validation?.titleRequired,
         `${locale}: CreateTask.validation.titleRequired`,
+      ).toMatch(/\S+/);
+      expect(
+        messages?.CreateTask?.validation?.estimatedMinutesInvalid,
+        `${locale}: CreateTask.validation.estimatedMinutesInvalid`,
       ).toMatch(/\S+/);
     }
   });

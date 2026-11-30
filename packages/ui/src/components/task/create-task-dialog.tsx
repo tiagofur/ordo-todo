@@ -54,6 +54,7 @@ export interface CreateTaskDialogLabels {
   creating?: string;
   validation?: {
     titleRequired?: string;
+    estimatedMinutesInvalid?: string;
   };
 }
 
@@ -90,6 +91,7 @@ export const DEFAULT_CREATE_TASK_LABELS: Required<
   creating: "Creating...",
   validation: {
     titleRequired: "Title is required",
+    estimatedMinutesInvalid: "Enter a whole number of minutes (1 or more)",
   },
 };
 
@@ -240,11 +242,11 @@ export function CreateTaskDialog({
               val === "" || val === undefined || val === null || isNaN(Number(val))
                 ? undefined
                 : Math.round(Number(val)),
-            z.number().int().min(1).optional()
+            z.number().int().min(1, t.validation.estimatedMinutesInvalid).optional()
           ),
         assigneeId: z.string().optional(),
       }),
-    [t.validation.titleRequired]
+    [t.validation.titleRequired, t.validation.estimatedMinutesInvalid]
   );
 
   type FormValues = {
@@ -535,11 +537,23 @@ export function CreateTaskDialog({
                   type="number"
                   min={1}
                   placeholder="30"
+                  aria-invalid={!!errors.estimatedMinutes}
                   {...register("estimatedMinutes")}
-                  className="pr-9 text-sm bg-background border-input focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-purple-400 focus-visible:outline-none"
+                  className={cn(
+                    "pr-9 text-sm bg-background border-input focus-visible:ring-2 focus-visible:ring-purple-500 dark:focus-visible:ring-purple-400 focus-visible:outline-none",
+                    errors.estimatedMinutes &&
+                      "border-red-500 focus-visible:ring-red-500",
+                  )}
                 />
                 <Clock className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               </div>
+              {/* Antes el submit se bloqueaba en silencio con un estimate
+                  inválido: solo se renderizaba el error de title. */}
+              {errors.estimatedMinutes && (
+                <p className="text-xs text-red-500" role="alert">
+                  {errors.estimatedMinutes.message}
+                </p>
+              )}
             </div>
           </div>
 

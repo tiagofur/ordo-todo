@@ -118,6 +118,10 @@ export function CreateTaskDialog({
     },
     validation: {
       titleRequired: resolve("validation.titleRequired", "Title is required"),
+      estimatedMinutesInvalid: resolve(
+        "validation.estimatedMinutesInvalid",
+        "Enter a whole number of minutes (1 or more)",
+      ),
     },
     ...labels,
   };

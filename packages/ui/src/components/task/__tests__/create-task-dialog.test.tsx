@@ -151,6 +151,38 @@ describe("CreateTaskDialog (packages/ui)", () => {
     expect(screen.getByRole("button", { name: "Auto" })).toBeDefined();
     expect(screen.getByTestId("recurrence-widget")).toBeDefined();
   });
+
+  it("shows localized validation feedback when estimatedMinutes is invalid (< 1)", async () => {
+    const customMsg = "Ingresa un número entero de minutos (1 o más)";
+    const { props } = setup({
+      labels: {
+        title: "Nueva Tarea",
+        formTitle: "Título",
+        formTitlePlaceholder: "¿Qué necesitas hacer?",
+        formEstimatedMinutes: "Estimación (min)",
+        create: "Crear Tarea",
+        validation: {
+          titleRequired: "El título es obligatorio",
+          estimatedMinutesInvalid: customMsg,
+        },
+      },
+    });
+
+    const titleInput = screen.getByPlaceholderText("¿Qué necesitas hacer?");
+    fireEvent.change(titleInput, { target: { value: "Tarea con estimate inválido" } });
+
+    const estimateInput = screen.getByLabelText(/Estimación/i);
+    fireEvent.change(estimateInput, { target: { value: "0" } });
+
+    const form = document.getElementById("unified-create-task-form")!;
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toContain(customMsg);
+    });
+    expect(props.onSubmit).not.toHaveBeenCalled();
+  });
 });
 
 // ODD 024 (enmienda L3): prefill de captura desde la extensión de Chrome.

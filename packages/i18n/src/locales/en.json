@@ -455,7 +455,8 @@
       "urgent": "Urgent"
     },
     "validation": {
-      "titleRequired": "Title is required"
+      "titleRequired": "Title is required",
+      "estimatedMinutesInvalid": "Enter a whole number of minutes (1 or more)"
     },
     "formAssignee": "Assign to",
     "formUnassigned": "Unassigned",
