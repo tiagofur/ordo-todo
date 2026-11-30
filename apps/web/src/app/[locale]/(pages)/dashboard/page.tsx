@@ -133,6 +133,13 @@ export default function DashboardPage() {
   const [showCreateProjectDialog, setShowCreateProjectDialog] = useState(false);
   const [showDailyRitualDialog, setShowDailyRitualDialog] = useState(false);
   const [dailyRitualMode, setDailyRitualMode] = useState<RitualMode>("morning");
+  // Rama horaria fuera del render SSR: evaluar getHours() en render producía
+  // hydration mismatch (servidor/cliente en otra TZ o cruzando las 17:00).
+  // Determinista en SSR/primera pintura; se actualiza tras montar.
+  const [isEvening, setIsEvening] = useState(false);
+  useEffect(() => {
+    setIsEvening(new Date().getHours() >= 17);
+  }, []);
 
   const { mutateAsync: createTask } = useCreateTask();
   const { mutateAsync: createProject } = useCreateProject();
@@ -384,12 +391,12 @@ export default function DashboardPage() {
               }}
               className={cn(
                 "group relative flex items-center gap-2.5 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 border shadow-xs hover:shadow-md cursor-pointer",
-                new Date().getHours() >= 17
+                isEvening
                   ? "bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20"
                   : "bg-gradient-to-r from-amber-500/10 to-cyan-500/10 border-amber-500/30 text-amber-800 dark:text-amber-200 hover:border-amber-500/50",
               )}
             >
-              {new Date().getHours() >= 17 ? (
+              {isEvening ? (
                 <>
                   <Moon className="h-4 w-4 text-indigo-500 transition-transform group-hover:-rotate-12" />
                   <span>Daily Shutdown</span>
