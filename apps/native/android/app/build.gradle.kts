@@ -6,7 +6,11 @@ plugins {
 
 android {
     namespace = "dev.creapolis.ordotodo"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         // Same id as the Tauri app this replaces (ODD 050, D4); debug builds carry
