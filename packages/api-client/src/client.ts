@@ -422,6 +422,27 @@ export class OrdoApiClient {
     // sends httpOnly cookies via withCredentials instead.
     this.axios.interceptors.request.use(
       async (config) => {
+        // Offline honesto: ningún cliente (web/desktop) tiene outbox durable;
+        // la cola de sync nunca se alimentó. Una mutación offline se pierde
+        // en silencio si se deja pasar. Fallar rápido con error claro para
+        // que la UI lo surfacee (ODD 026: offline honesto, outbox = feature
+        // futura aparte).
+        const method = (config.method ?? 'get').toUpperCase();
+        if (
+          typeof navigator !== 'undefined' &&
+          navigator.onLine === false &&
+          method !== 'GET' &&
+          method !== 'HEAD' &&
+          method !== 'OPTIONS'
+        ) {
+          const offlineError = new Error(
+            'You are offline. Changes were not saved. Reconnect and try again.',
+          ) as Error & { config: typeof config; __offline: boolean };
+          offlineError.config = config;
+          offlineError.__offline = true;
+          return Promise.reject(offlineError);
+        }
+
         // Skip for refresh endpoint to avoid circular dependency/deadlock
         // and to prevent sending expired tokens to the refresh endpoint
         if (config.url?.includes("/auth/refresh")) {
@@ -448,6 +469,12 @@ export class OrdoApiClient {
     this.axios.interceptors.response.use(
       (response) => response,
       async (error: AxiosError) => {
+        // Mutación rechazada offline por el request interceptor: no pasa
+        // por refresh/retry (no hay request que reintentar).
+        if ((error as any).__offline) {
+          return Promise.reject(error);
+        }
+
         const originalRequest = error.config as InternalAxiosRequestConfig & {
           _retry?: boolean;
           _retryAttempt?: number;

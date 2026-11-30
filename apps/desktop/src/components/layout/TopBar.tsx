@@ -4,7 +4,10 @@ import { useTranslation } from "react-i18next";
 import { TopBar as TopBarUI, Dialog, DialogContent } from "@ordo-todo/ui";
 import { useAuth } from "@ordo-todo/auth-provider";
 import { useGamificationProfile } from "@/lib/shared-hooks";
-import { SyncStatusIndicator } from "@/components/sync/SyncStatusIndicator";
+import {
+  getOnlineStatus,
+  subscribeOnlineStatus,
+} from "@ordo-todo/online-status";
 import { NotificationPopover } from "@/components/notifications/NotificationPopover";
 import { SmartSearch } from "@/components/search/SmartSearch";
 
@@ -20,6 +23,9 @@ export function TopBar({ onMenuClick }: TopBarProps) {
   const { data: gamification } = useGamificationProfile({ enabled: !!user });
   const navigate = useNavigate();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(getOnlineStatus());
+
+  useEffect(() => subscribeOnlineStatus(setIsOnline), []);
 
   // Search is opened from the command palette (Cmd/Ctrl+K lives there
   // now) via the ordo:open-search event, or by clicking the search box.
@@ -47,7 +53,19 @@ export function TopBar({ onMenuClick }: TopBarProps) {
         onSearchClick={() => setIsSearchOpen(true)}
         onAICopilotClick={() => navigate("/ai-chat")}
         renderNotifications={() => <NotificationPopover />}
-        renderSyncStatus={() => <SyncStatusIndicator size="sm" />}
+        renderSyncStatus={() =>
+          // Indicador honesto: el sync store desktop es código Electron
+          // muerto; offline los edits NO se guardan (ODD 026).
+          isOnline ? null : (
+            <span
+              role="status"
+              className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400"
+            >
+              <span className="h-2 w-2 rounded-full bg-amber-500" />
+              {t("TopBar.offlineNotice", "Sin conexión — los cambios no se guardan")}
+            </span>
+          )
+        }
         labels={{
           searchPlaceholder: t(
             "TopBar.searchPlaceholder",

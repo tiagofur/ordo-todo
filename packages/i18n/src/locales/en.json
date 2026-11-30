@@ -322,7 +322,8 @@
     "profile": "Profile",
     "settings": "Settings",
     "logout": "Logout",
-    "menu": "Menu"
+    "menu": "Menu",
+    "offlineNotice": "Offline — changes are not saved"
   },
   "Dashboard": {
     "completed": "Completed",
