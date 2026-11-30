@@ -61,6 +61,26 @@ services:
       retries: 5
 
   # =============================================================================
+  # Redis Cache — paridad con la ruta Plesk: blacklist de tokens global,
+  # caché compartida y locks de cron. Sin él, un restart resucita tokens
+  # revocados y cada instancia tiene su propio estado de auth.
+  # =============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: ordo-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ordo-network
+
+  # =============================================================================
   # Backend (NestJS API)
   # =============================================================================
   backend:
@@ -69,6 +89,8 @@ services:
     restart: unless-stopped
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       NODE_ENV: production
@@ -93,8 +115,8 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      REDIS_ENABLED: ${REDIS_ENABLED:-false}
-      REDIS_URL: ${REDIS_URL:-}
+      REDIS_ENABLED: ${REDIS_ENABLED:-true}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
     networks:
       - ordo-network
     labels:
@@ -109,7 +131,7 @@ services:
       - "traefik.http.middlewares.backend-cors.headers.accesscontrolmaxage=100"
       - "traefik.http.middlewares.backend-cors.headers.addvaryheader=true"
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/api/v1/health/live"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -156,9 +178,12 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    # Prisma 7 toma la URL de prisma.config.ts (en packages/db): ejecutar
+    # desde ese directorio (paridad con la ruta Plesk).
+    working_dir: /app/packages/db
     command: >
       sh -c "
-        npx -y prisma@7 migrate deploy --schema=/app/packages/db/prisma/schema.prisma &&
+        npx -y prisma@7.10.1 migrate deploy --schema=prisma/schema.prisma &&
         echo 'Migrations completed successfully!'
       "
     networks:
@@ -175,4 +200,6 @@ volumes:
   letsencrypt:
     driver: local
   backend_uploads:
+    driver: local
+  redis_data:
     driver: local
