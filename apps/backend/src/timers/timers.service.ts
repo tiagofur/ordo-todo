@@ -200,8 +200,10 @@ export class TimersService {
 
       // Track work sessions (WORK or CONTINUOUS)
       if (sessionType === 'WORK' || sessionType === 'CONTINUOUS') {
-        // Calculate focus score
-        const totalWorkSeconds = duration * 60 - totalPauseTime;
+        // Calculate focus score. `duration` ya excluye las pausas
+        // (TimeSession.stop: activeSeconds = total - pausas), así que NO
+        // debe restarse totalPauseTime otra vez (doble resta → score 0).
+        const totalWorkSeconds = duration * 60;
         const calculateFocusScore = new CalculateFocusScoreUseCase();
         const focusScore = calculateFocusScore.execute({
           totalWorkSeconds,
