@@ -43,4 +43,13 @@ export const packageApiClient = new OrdoApiClient({
   baseURL: config.api.baseURL,
   authTransport: "credentialed",
   csrfTokenProvider: () => getCsrfToken(),
+  onAuthError: () => {
+    // Sesión muerta: invalidar CSRF y avisar al provider para limpiar
+    // caches y redirigir a login. Antes el cliente solo rechazaba la
+    // promesa y la UI seguía "logueada" con todo 401.
+    invalidateCsrfToken();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ordo:session-expired"));
+    }
+  },
 });

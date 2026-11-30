@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { TopBar as TopBarUI } from "@ordo-todo/ui";
 import { useAuth } from "@ordo-todo/auth-provider";
-import { SyncStatusIndicator } from "@/components/shared/sync-status-indicator";
+import { useOnlineStatus } from "@/data/hooks/use-online-status.hook";
 import { NotificationPopover } from "@/components/shared/notification-popover";
 import { SmartSearch } from "@/components/search/smart-search";
 import { useTranslations } from "next-intl";
@@ -22,6 +22,7 @@ interface TopBarProps {
 export function TopBar({ onMenuClick }: TopBarProps) {
   const t = useTranslations("TopBar");
   const tSearch = useTranslations("Search");
+  const { isOnline } = useOnlineStatus();
   const { user, logout } = useAuth();
   const { data: gamification } = useGamificationProfile({ enabled: !!user });
   const router = useRouter();
@@ -75,7 +76,18 @@ export function TopBar({ onMenuClick }: TopBarProps) {
                 />
               </div>
             )}
-            <SyncStatusIndicator size="sm" />
+            {/* Indicador honesto: la cola de sync offline nunca se alimentó
+                (código muerto); prometer "se sincronizará" perdía edits.
+                Ahora se avisa que los cambios NO se guardan sin conexión. */}
+            {!isOnline && (
+              <span
+                role="status"
+                className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400"
+              >
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                {t("offlineNotice")}
+              </span>
+            )}
           </div>
         )}
         labels={{

@@ -77,7 +77,10 @@ export function TimerSettingsProvider({ children }: { children: React.ReactNode 
                 }
             }
 
-            const merged = { ...DEFAULT_SETTINGS, ...local, ...backend };
+            // local gana: es la última intención del usuario en este
+            // dispositivo. Con backend-wins, un write fallido al backend
+            // revertía la configuración del usuario en la siguiente carga.
+            const merged = { ...DEFAULT_SETTINGS, ...backend, ...local };
             setSettings(merged);
             localStorage.setItem("ordo-timer-settings", JSON.stringify(merged));
         };

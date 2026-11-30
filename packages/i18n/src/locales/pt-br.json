@@ -322,7 +322,8 @@
     "profile": "Perfil",
     "settings": "Configurações",
     "logout": "Sair",
-    "menu": "Menu"
+    "menu": "Menu",
+    "offlineNotice": "Sem conexão — as alterações não são salvas"
   },
   "Dashboard": {
     "completed": "Concluídas",

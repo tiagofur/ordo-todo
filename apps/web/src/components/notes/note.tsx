@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils';
 import { Button } from '@ordo-todo/ui';
 import { X, GripVertical } from 'lucide-react';
 import { useDeleteNote, useUpdateNote } from '@/lib/api-hooks';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 
 interface NoteItemProps {
   note: Note;
@@ -17,24 +18,56 @@ export function NoteItem({ note }: NoteItemProps) {
     id: note.id,
   });
   
-  const updateNote = useUpdateNote();
+  const { mutate: mutateNote } = useUpdateNote();
   const deleteNote = useDeleteNote();
   const [content, setContent] = useState(note.content);
-  
-  // Update local state when note prop changes (e.g. from other user or initial load)
+  // Último contenido confirmado por el servidor. Mientras el texto local
+  // difiera (edits en vuelo), un refetch —invalidación de un guardado previo
+  // u otro usuario— NO debe pisar lo que el usuario está escribiendo.
+  const lastSavedRef = useRef(note.content);
+  const contentRef = useRef(content);
+  contentRef.current = content;
+
   useEffect(() => {
-    setContent(note.content);
+    if (contentRef.current === lastSavedRef.current) {
+      lastSavedRef.current = note.content;
+      setContent(note.content);
+    }
   }, [note.content]);
 
   // Debounce update to server
   useEffect(() => {
     const timer = setTimeout(() => {
-        if (content !== note.content) {
-            updateNote.mutate({ id: note.id, data: { content } });
-        }
+      if (content !== lastSavedRef.current) {
+        const payload = content;
+        mutateNote(
+          { id: note.id, data: { content: payload } },
+          {
+            onSuccess: () => {
+              lastSavedRef.current = payload;
+            },
+            onError: () => {
+              toast.error('Failed to save note');
+            },
+          },
+        );
+      }
     }, 500);
     return () => clearTimeout(timer);
-  }, [content, note.id, note.content, updateNote]);
+  }, [content, note.id, mutateNote]);
+
+  // Flush al desmontar: navegar/cerrar el board no debe perder edits pendientes.
+  useEffect(
+    () => () => {
+      if (contentRef.current !== lastSavedRef.current) {
+        mutateNote({
+          id: note.id,
+          data: { content: contentRef.current },
+        });
+      }
+    },
+    [note.id, mutateNote],
+  );
 
   // We use transform for the drag preview movement
   const style = transform ? {

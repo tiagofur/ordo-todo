@@ -8,6 +8,11 @@ export const queryClient = new QueryClient({
       retry: 1,
       refetchOnWindowFocus: false,
     },
+    mutations: {
+      // Reach OrdoApiClient's fail-fast offline guard immediately instead of
+      // pausing silently in MutationCache (ODD 026 honest offline).
+      networkMode: "always",
+    },
   },
 });
 

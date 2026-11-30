@@ -3,8 +3,14 @@
 import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "@ordo-todo/auth-provider";
 import { Toaster } from "@ordo-todo/ui";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import type { MutableRefObject } from "react";
+import { useRouter } from "next/navigation";
 import { TimerProvider } from "./timer-provider";
 import { TimerSettingsProvider } from "./timer-settings-provider";
 import { DevToolsProvider } from "./devtools-provider";
@@ -20,8 +26,51 @@ interface ProvidersProps {
   children: React.ReactNode;
 }
 
+const PUBLIC_AUTH_ROUTE_RE =
+  /^\/(?:[a-z]{2}(?:-[a-zA-Z]{2})?\/)?(?:login|register|forgot-password|reset-password)(?:\/|$)/;
+
+/**
+ * Teardown de sesión expirada: el api-client dispara `ordo:session-expired`
+ * cuando el refresh con cookie falla. Sin esto la UI quedaba autenticada
+ * con una sesión muerta (cada mutación 401, sin redirect).
+ *
+ * Usa un latch + filtro de rutas públicas + `setQueryData(["currentUser"], null)`
+ * en lugar de `queryClient.clear()` para que `AuthProvider` (montado también en
+ * `/login`) no reconstruya y refetchee `/users/me` en un bucle infinito 401↔refresh.
+ */
+function SessionExpiryHandler({
+  handledRef,
+}: {
+  handledRef: MutableRefObject<boolean>;
+}) {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
+  useEffect(() => {
+    const onExpired = () => {
+      if (handledRef.current) return;
+      const pathname = window.location.pathname;
+      if (PUBLIC_AUTH_ROUTE_RE.test(pathname)) return;
+
+      handledRef.current = true;
+      void queryClient.cancelQueries();
+      queryClient.setQueryData(["currentUser"], null);
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== "currentUser",
+      });
+      const locale = pathname.split("/")[1] || "en";
+      router.replace(`/${locale}/login`);
+    };
+    window.addEventListener("ordo:session-expired", onExpired);
+    return () => window.removeEventListener("ordo:session-expired", onExpired);
+  }, [handledRef, queryClient, router]);
+
+  return null;
+}
+
 export function Providers({ children }: ProvidersProps) {
   const isMobile = useIsMobile();
+  const sessionExpiredHandledRef = useRef(false);
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -30,6 +79,11 @@ export function Providers({ children }: ProvidersProps) {
             staleTime: 60 * 1000, // 1 minute
             refetchOnWindowFocus: false,
             retry: 1,
+          },
+          mutations: {
+            // Reach OrdoApiClient's fail-fast offline guard immediately instead
+            // of pausing silently in MutationCache (ODD 026 honest offline).
+            networkMode: "always",
           },
         },
       }),
@@ -49,11 +103,15 @@ export function Providers({ children }: ProvidersProps) {
           apiClient={packageApiClient}
           queryClient={queryClient}
           onSuccess={(event) => {
+            if (event === "login" || event === "register") {
+              sessionExpiredHandledRef.current = false;
+            }
             // A logged-out session gets a fresh CSRF token on next login;
             // holding the old one breaks the first mutating requests.
             if (event === "logout") invalidateCsrfToken();
           }}
         >
+          <SessionExpiryHandler handledRef={sessionExpiredHandledRef} />
           <TimerSettingsProvider>
             <TimerProvider>
               <DevToolsProvider>

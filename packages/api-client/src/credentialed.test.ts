@@ -180,4 +180,42 @@ describe('credentialed transport (cookie + CSRF)', () => {
         expect(mockAxios.post).not.toHaveBeenCalled();
         expect(storage.getToken()).toBeNull();
     });
+
+    it('rejects mutations fail-fast when offline without calling onAuthError, while allowing GET and /auth/refresh', async () => {
+        const onAuthError = vi.fn();
+        const { requestHandler, onRejected } = setup({
+            authTransport: 'credentialed',
+            onAuthError,
+        });
+        const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+        Object.defineProperty(globalThis, 'navigator', {
+            configurable: true,
+            value: { onLine: false },
+        });
+        try {
+            const post = getConfig({ url: '/tasks', method: 'post' });
+            let caught: any;
+            try {
+                await requestHandler(post);
+            } catch (err) {
+                caught = err;
+            }
+            expect(caught).toBeInstanceOf(Error);
+            expect(caught.__offline).toBe(true);
+            await expect(onRejected(caught)).rejects.toBe(caught);
+            expect(onAuthError).not.toHaveBeenCalled();
+
+            const getReq = getConfig({ url: '/tasks', method: 'get' });
+            await expect(requestHandler(getReq)).resolves.toBe(getReq);
+
+            const refreshReq = getConfig({ url: '/auth/refresh', method: 'post' });
+            await expect(requestHandler(refreshReq)).resolves.toBe(refreshReq);
+        } finally {
+            if (originalNavigator) {
+                Object.defineProperty(globalThis, 'navigator', originalNavigator);
+            } else {
+                delete (globalThis as any).navigator;
+            }
+        }
+    });
 });

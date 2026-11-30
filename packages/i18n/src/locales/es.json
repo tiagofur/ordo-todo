@@ -322,7 +322,8 @@
     "profile": "Perfil",
     "settings": "Configuración",
     "logout": "Cerrar Sesión",
-    "menu": "Menú"
+    "menu": "Menú",
+    "offlineNotice": "Sin conexión — los cambios no se guardan"
   },
   "Dashboard": {
     "completed": "Completadas",
