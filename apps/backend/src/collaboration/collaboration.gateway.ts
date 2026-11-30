@@ -13,6 +13,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { WsThrottleGuard } from '../common/guards/ws-throttle.guard';
 import { PrismaService } from '../database/prisma.service';
+import { TokenBlacklistService } from '../auth/token-blacklist.service';
 
 interface UserPresence {
   userId: string;
@@ -68,6 +69,7 @@ export class CollaborationGateway
   constructor(
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
+    private readonly tokenBlacklistService: TokenBlacklistService,
   ) {}
 
   async handleConnection(client: Socket) {
@@ -97,6 +99,27 @@ export class CollaborationGateway
       }
 
       const payload = await this.jwtService.verifyAsync(token);
+
+      // Mismos checks que JwtStrategy: solo access tokens, no revocados,
+      // usuario existente y no BLOCKED. Antes cualquier JWT (refresh,
+      // password-reset, calendar-state) autenticaba la colaboración.
+      if (payload.tokenType && payload.tokenType !== 'access') {
+        client.disconnect();
+        return;
+      }
+      if (await this.tokenBlacklistService.isBlacklisted(token)) {
+        client.disconnect();
+        return;
+      }
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { status: true },
+      });
+      if (!user || user.status === 'BLOCKED') {
+        client.disconnect();
+        return;
+      }
+
       client.data.userId = payload.sub;
       client.data.userName = payload.name || payload.email || 'User';
 

@@ -7,6 +7,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { WsThrottleGuard } from '../common/guards/ws-throttle.guard';
 import { DatabaseModule } from '../database/database.module';
 import { RepositoriesModule } from '../repositories/repositories.module';
+import { TokenBlacklistService } from '../auth/token-blacklist.service';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { RepositoriesModule } from '../repositories/repositories.module';
   providers: [
     CollaborationGateway,
     TeamWorkloadService,
+    TokenBlacklistService,
     {
       provide: WsThrottleGuard,
       useValue: new WsThrottleGuard(50, 60),

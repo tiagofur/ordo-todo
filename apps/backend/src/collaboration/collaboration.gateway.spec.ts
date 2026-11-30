@@ -3,6 +3,7 @@ import { CollaborationGateway } from './collaboration.gateway';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
+import { TokenBlacklistService } from '../auth/token-blacklist.service';
 import { Socket, Server } from 'socket.io';
 
 describe('CollaborationGateway', () => {
@@ -51,6 +52,9 @@ describe('CollaborationGateway', () => {
     };
 
     const mockPrismaService = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
+      },
       workspace: {
         findFirst: jest.fn().mockResolvedValue({ id: 'workspace-1' }),
       },
@@ -69,6 +73,10 @@ describe('CollaborationGateway', () => {
         { provide: JwtService, useValue: mockJwtService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: PrismaService, useValue: mockPrismaService },
+        {
+          provide: TokenBlacklistService,
+          useValue: { isBlacklisted: jest.fn().mockResolvedValue(false) },
+        },
       ],
     }).compile();
 
