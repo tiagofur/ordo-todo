@@ -8,6 +8,8 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Logger, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../database/prisma.service';
+import { TokenBlacklistService } from '../auth/token-blacklist.service';
 
 // Get allowed origins from environment variable
 const getAllowedOrigins = (): string[] => {
@@ -87,7 +89,11 @@ export class NotificationsGateway
   private readonly logger = new Logger(NotificationsGateway.name);
   private userSockets = new Map<string, Set<string>>(); // userId -> socketIds
 
-  constructor(private jwtService: JwtService) {}
+  constructor(
+    private jwtService: JwtService,
+    private readonly prisma: PrismaService,
+    private readonly tokenBlacklistService: TokenBlacklistService,
+  ) {}
 
   /**
    * Handle new WebSocket connection
@@ -120,6 +126,29 @@ export class NotificationsGateway
       }
 
       const payload = await this.jwtService.verifyAsync(token);
+
+      // Mismos checks que JwtStrategy: solo access tokens, no revocados,
+      // usuario existente y no BLOCKED (antes: cualquier JWT válido).
+      if (payload.tokenType !== 'access' || typeof payload.sub !== 'string') {
+        this.logger.warn('Connection rejected: wrong token type');
+        client.disconnect();
+        return;
+      }
+      if (await this.tokenBlacklistService.isBlacklisted(token)) {
+        this.logger.warn('Connection rejected: revoked token');
+        client.disconnect();
+        return;
+      }
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { status: true },
+      });
+      if (!user || user.status === 'BLOCKED') {
+        this.logger.warn('Connection rejected: unknown or blocked user');
+        client.disconnect();
+        return;
+      }
+
       const userId = payload.sub;
       client.data.userId = userId;
 

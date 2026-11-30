@@ -17,11 +17,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * requests authenticated by ambient credentials (cookies). Requests that
  * carry an explicit `Authorization` header (Bearer PAT/OAuth/token, used by
  * mobile, extension, MCP and e2e) are not ambient-authenticated, so CSRF
- * does not apply to them. `@Public` routes, safe methods and the `/auth/*`
- * flows (which cannot present a token yet) are skipped.
- *
- * The web client already attaches `x-csrf-token` to every non-/auth
- * mutation (apps/web/src/lib/api-client.ts), so this closes the loop.
+ * does not apply to them. `@Public` routes (which includes all pre-auth
+ * `/auth/*` flows such as login/register/refresh/logout/reset) and safe
+ * methods are skipped, while authenticated cookie mutations under `/auth/*`
+ * (e.g. `POST /auth/change-password`, `POST /auth/security/jwt-secret/rotate`)
+ * remain CSRF-protected.
  */
 @Injectable()
 export class CsrfGuard implements CanActivate {
@@ -52,11 +52,6 @@ export class CsrfGuard implements CanActivate {
     const authorization: string | undefined =
       request.headers?.authorization ?? request.headers?.Authorization;
     if (typeof authorization === 'string' && authorization.length > 0) {
-      return true;
-    }
-
-    const url: string = request.url ?? request.route?.path ?? '';
-    if (url.startsWith('/auth/') || url === '/auth') {
       return true;
     }
 

@@ -3,13 +3,18 @@ import { CollaborationGateway } from './collaboration.gateway';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../database/prisma.service';
+import { TokenBlacklistService } from '../auth/token-blacklist.service';
 import { Socket, Server } from 'socket.io';
 
 describe('CollaborationGateway', () => {
   let gateway: CollaborationGateway;
   let jwtService: jest.Mocked<JwtService>;
   let configService: jest.Mocked<ConfigService>;
-  let prisma: { task: { findUnique: jest.Mock; findFirst: jest.Mock } };
+  let tokenBlacklistService: { isBlacklisted: jest.Mock };
+  let prisma: {
+    user: { findUnique: jest.Mock };
+    task: { findUnique: jest.Mock; findFirst: jest.Mock };
+  };
 
   const mockServer = {
     to: jest.fn().mockReturnThis(),
@@ -51,6 +56,9 @@ describe('CollaborationGateway', () => {
     };
 
     const mockPrismaService = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
+      },
       workspace: {
         findFirst: jest.fn().mockResolvedValue({ id: 'workspace-1' }),
       },
@@ -63,12 +71,20 @@ describe('CollaborationGateway', () => {
     };
     prisma = mockPrismaService;
 
+    tokenBlacklistService = {
+      isBlacklisted: jest.fn().mockResolvedValue(false),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CollaborationGateway,
         { provide: JwtService, useValue: mockJwtService },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: PrismaService, useValue: mockPrismaService },
+        {
+          provide: TokenBlacklistService,
+          useValue: tokenBlacklistService,
+        },
       ],
     }).compile();
 
@@ -89,17 +105,19 @@ describe('CollaborationGateway', () => {
   });
 
   describe('handleConnection', () => {
-    it('should authenticate user with valid token', async () => {
+    it('should authenticate user with valid access token', async () => {
       const mockSocket = createMockSocket(undefined, 'valid-token');
       jwtService.verifyAsync.mockResolvedValue({
         sub: 'user-123',
         email: 'test@example.com',
+        tokenType: 'access',
       });
 
       await gateway.handleConnection(mockSocket);
 
       expect(jwtService.verifyAsync).toHaveBeenCalledWith('valid-token');
       expect(mockSocket.data.userId).toBe('user-123');
+      expect(mockSocket.disconnect).not.toHaveBeenCalled();
     });
 
     it('should disconnect socket without token', async () => {
@@ -117,6 +135,64 @@ describe('CollaborationGateway', () => {
       await gateway.handleConnection(mockSocket);
 
       expect(mockSocket.disconnect).toHaveBeenCalled();
+    });
+
+    it('should disconnect socket with non-access tokenType (refresh)', async () => {
+      const mockSocket = createMockSocket(undefined, 'refresh-token');
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-123',
+        tokenType: 'refresh',
+      });
+
+      await gateway.handleConnection(mockSocket);
+
+      expect(mockSocket.disconnect).toHaveBeenCalled();
+      expect(mockSocket.data.userId).toBeUndefined();
+    });
+
+    it('should disconnect socket with calendar_feed token lacking tokenType', async () => {
+      const mockSocket = createMockSocket(undefined, 'calendar-feed-token');
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-123',
+        type: 'calendar_feed',
+      });
+
+      await gateway.handleConnection(mockSocket);
+
+      expect(mockSocket.disconnect).toHaveBeenCalled();
+      expect(mockSocket.data.userId).toBeUndefined();
+    });
+
+    it('should disconnect socket with blacklisted token', async () => {
+      const mockSocket = createMockSocket(undefined, 'revoked-token');
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-123',
+        tokenType: 'access',
+      });
+      tokenBlacklistService.isBlacklisted.mockResolvedValueOnce(true);
+
+      await gateway.handleConnection(mockSocket);
+
+      expect(mockSocket.disconnect).toHaveBeenCalled();
+      expect(mockSocket.data.userId).toBeUndefined();
+    });
+
+    it('should disconnect socket for unknown or BLOCKED user', async () => {
+      const missingSocket = createMockSocket(undefined, 'valid-token');
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'missing-user',
+        tokenType: 'access',
+      });
+      prisma.user.findUnique.mockResolvedValueOnce(null);
+
+      await gateway.handleConnection(missingSocket);
+      expect(missingSocket.disconnect).toHaveBeenCalled();
+
+      const blockedSocket = createMockSocket(undefined, 'valid-token');
+      prisma.user.findUnique.mockResolvedValueOnce({ status: 'BLOCKED' });
+
+      await gateway.handleConnection(blockedSocket);
+      expect(blockedSocket.disconnect).toHaveBeenCalled();
     });
   });
 

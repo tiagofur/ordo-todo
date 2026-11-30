@@ -9,6 +9,7 @@ import { DatabaseModule } from '../database/database.module';
 import { RepositoriesModule } from '../repositories/repositories.module';
 import { AIModule } from '../ai/ai.module';
 import { SlackModule } from '../slack/slack.module';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { SlackModule } from '../slack/slack.module';
     RepositoriesModule,
     forwardRef(() => AIModule),
     forwardRef(() => SlackModule),
+    forwardRef(() => AuthModule),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({

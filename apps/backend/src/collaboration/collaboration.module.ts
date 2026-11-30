@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { CollaborationGateway } from './collaboration.gateway';
 import { TeamWorkloadService } from './team-workload.service';
 import { TeamWorkloadController } from './team-workload.controller';
@@ -7,11 +7,13 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { WsThrottleGuard } from '../common/guards/ws-throttle.guard';
 import { DatabaseModule } from '../database/database.module';
 import { RepositoriesModule } from '../repositories/repositories.module';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [
     DatabaseModule,
     RepositoriesModule,
+    forwardRef(() => AuthModule),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({

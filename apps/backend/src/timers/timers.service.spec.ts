@@ -206,12 +206,65 @@ describe('TimersService', () => {
       const result = await service.stop(stopTimerDto, userId);
 
       expect(executeSpy).toHaveBeenCalledWith(userId, true);
-      expect(updateMetricsSpy).toHaveBeenCalled();
+      expect(updateMetricsSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId,
+          minutesWorked: 25,
+          pomodorosCompleted: 1,
+          // 1500 / (1500 + 180) - 2 * 0.02 ≈ 0.8529
+          focusScore: expect.closeTo(1500 / 1680 - 0.04, 2),
+        }),
+      );
       expect(learnFromSessionSpy).toHaveBeenCalled();
       expect(
         mockGamificationService.awardPomodoroCompletion,
       ).toHaveBeenCalledWith(userId);
       expect(result).toEqual(mockSession.props);
+    });
+
+    it('computes non-zero focusScore without double-subtracting pauses when totalPauseTime >= duration * 60', async () => {
+      const userId = 'user-123';
+      const endedAt = new Date('2026-01-15T12:00:00.000Z');
+      const mockSession = {
+        props: {
+          id: 'session-pause-heavy',
+          userId,
+          type: 'WORK',
+          duration: 5, // 300s active work
+          totalPauseTime: 360, // 6 min pause (> work duration)
+          pauseCount: 1,
+          endedAt,
+          wasCompleted: true,
+        },
+      };
+
+      jest
+        .spyOn(StopTimerUseCase.prototype, 'execute')
+        .mockResolvedValue(mockSession as any);
+      const updateMetricsSpy = jest
+        .spyOn(UpdateDailyMetricsUseCase.prototype, 'execute')
+        .mockResolvedValue({} as any);
+      jest
+        .spyOn(LearnFromSessionUseCase.prototype, 'execute')
+        .mockResolvedValue(undefined as any);
+      mockGamificationService.awardPomodoroCompletion = jest
+        .fn()
+        .mockResolvedValue(undefined);
+
+      await service.stop(
+        { sessionId: 'session-pause-heavy', wasCompleted: true },
+        userId,
+      );
+
+      // 300 / (300 + 360) - 0.02 ≈ 0.4345 (old double-subtraction gave 0)
+      expect(updateMetricsSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId,
+          date: endedAt,
+          minutesWorked: 5,
+          focusScore: expect.closeTo(300 / 660 - 0.02, 2),
+        }),
+      );
     });
 
     it('should successfully stop a CONTINUOUS session and track metrics', async () => {

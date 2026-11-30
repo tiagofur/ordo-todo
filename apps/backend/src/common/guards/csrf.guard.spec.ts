@@ -50,10 +50,14 @@ describe('CsrfGuard', () => {
     expect(csrfService.validateToken).not.toHaveBeenCalled();
   });
 
-  it('allows @Public routes without a token', () => {
+  it('allows @Public routes (including pre-auth /auth/* endpoints) without a token', () => {
     reflector.getAllAndOverride.mockReturnValue(true);
 
-    expect(guard.canActivate(createContext({ headers: {} }))).toBe(true);
+    expect(
+      guard.canActivate(
+        createContext({ url: '/api/v1/auth/refresh', headers: {} }),
+      ),
+    ).toBe(true);
     expect(csrfService.validateToken).not.toHaveBeenCalled();
   });
 
@@ -66,11 +70,37 @@ describe('CsrfGuard', () => {
     expect(csrfService.validateToken).not.toHaveBeenCalled();
   });
 
-  it('allows /auth/* flows without a token', () => {
-    expect(guard.canActivate(createContext({ url: '/auth/refresh' }))).toBe(
-      true,
-    );
-    expect(csrfService.validateToken).not.toHaveBeenCalled();
+  it('requires a CSRF token on authenticated /auth/* cookie mutations such as change-password', () => {
+    expect(() =>
+      guard.canActivate(
+        createContext({ url: '/api/v1/auth/change-password', headers: {} }),
+      ),
+    ).toThrow(expect.objectContaining({ status: 403 }));
+
+    expect(() =>
+      guard.canActivate(
+        createContext({
+          url: '/api/v1/auth/security/jwt-secret/rotate',
+          headers: {},
+        }),
+      ),
+    ).toThrow(expect.objectContaining({ status: 403 }));
+
+    csrfService.validateToken.mockReturnValue(true);
+    expect(
+      guard.canActivate(
+        createContext({
+          url: '/api/v1/auth/change-password',
+          headers: { 'x-csrf-token': 'valid-csrf' },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('still requires a token for non-auth mutations under the prefix', () => {
+    expect(() =>
+      guard.canActivate(createContext({ url: '/api/v1/tasks', headers: {} })),
+    ).toThrow(expect.objectContaining({ status: 403 }));
   });
 
   it('allows cookie-authenticated mutations with a valid token', () => {

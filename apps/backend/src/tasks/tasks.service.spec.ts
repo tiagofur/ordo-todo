@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { MemberRole } from '@prisma/client';
 import { TasksService } from './tasks.service';
 import { PrismaService } from '../database/prisma.service';
 import { ActivitiesService } from '../activities/activities.service';
@@ -60,11 +61,13 @@ describe('TasksService', () => {
     project: {
       findUnique: jest.fn().mockResolvedValue({
         workspaceId: 'workspace-1',
-        workspace: { ownerId: 'owner-1' },
+        workspace: { ownerId: 'owner-1', isDeleted: false },
       }),
     },
     workspaceMember: {
-      findUnique: jest.fn().mockResolvedValue({ id: 'member-1' }),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ id: 'member-1', role: MemberRole.MEMBER }),
     },
   };
 
@@ -645,6 +648,11 @@ describe('TasksService', () => {
         .fn()
         .mockResolvedValue(undefined);
       mockAnalyticsRepository.save = jest.fn().mockResolvedValue(undefined);
+      // El creador debe ser miembro/owner del workspace del proyecto.
+      mockPrismaService.project.findUnique.mockResolvedValue({
+        workspaceId: 'workspace-1',
+        workspace: { ownerId: userId },
+      });
 
       const executeSpy = jest.spyOn(CreateTaskUseCase.prototype, 'execute');
       executeSpy.mockResolvedValue(mockTask as any);
@@ -692,6 +700,11 @@ describe('TasksService', () => {
         .fn()
         .mockResolvedValue(undefined);
       mockAnalyticsRepository.save = jest.fn().mockResolvedValue(undefined);
+      // El creador debe ser miembro/owner del workspace del proyecto.
+      mockPrismaService.project.findUnique.mockResolvedValue({
+        workspaceId: 'workspace-1',
+        workspace: { ownerId: userId, isDeleted: false },
+      });
 
       const executeSpy = jest.spyOn(CreateTaskUseCase.prototype, 'execute');
       executeSpy.mockResolvedValue(mockTask as any);
@@ -704,6 +717,52 @@ describe('TasksService', () => {
         assigneeId: userId,
       });
       expect(result.doDate).toEqual(doDate);
+    });
+
+    it('rejects task creation with 403 when creator is not a member of the project workspace', async () => {
+      mockPrismaService.project.findUnique.mockResolvedValueOnce({
+        workspaceId: 'workspace-other',
+        workspace: { ownerId: 'other-owner', isDeleted: false },
+      });
+      mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        service.create(
+          { title: 'Cross-tenant task', projectId: 'project-other' },
+          'intruder-1',
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects task creation with 403 when creator is a VIEWER in the project workspace', async () => {
+      mockPrismaService.project.findUnique.mockResolvedValueOnce({
+        workspaceId: 'workspace-1',
+        workspace: { ownerId: 'other-owner', isDeleted: false },
+      });
+      mockPrismaService.workspaceMember.findUnique.mockResolvedValueOnce({
+        role: MemberRole.VIEWER,
+      });
+
+      await expect(
+        service.create(
+          { title: 'Viewer task', projectId: 'project-123' },
+          'viewer-1',
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects task creation with 404 when project belongs to a soft-deleted workspace', async () => {
+      mockPrismaService.project.findUnique.mockResolvedValueOnce({
+        workspaceId: 'workspace-del',
+        workspace: { ownerId: 'user-123', isDeleted: true },
+      });
+
+      await expect(
+        service.create(
+          { title: 'Deleted ws task', projectId: 'project-del' },
+          'user-123',
+        ),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -1120,7 +1179,9 @@ describe('TasksService', () => {
     };
 
     it('create: rejects an assignee from outside the workspace', async () => {
-      mockPrismaService.workspaceMember.findUnique.mockResolvedValue(null);
+      mockPrismaService.workspaceMember.findUnique
+        .mockResolvedValueOnce({ role: MemberRole.MEMBER })
+        .mockResolvedValueOnce(null);
 
       const executeSpy = jest.spyOn(CreateTaskUseCase.prototype, 'execute');
 
@@ -1206,13 +1267,34 @@ describe('TasksService', () => {
         'user-123',
       );
 
+      // El creador (user-123) sí se valida por membresía + rol; el assignee
+      // user-456 es owner del workspace y no necesita fila de membresía.
+      expect(mockPrismaService.workspaceMember.findUnique).toHaveBeenCalledWith(
+        {
+          where: {
+            workspaceId_userId: {
+              workspaceId: 'workspace-1',
+              userId: 'user-123',
+            },
+          },
+          select: { role: true },
+        },
+      );
       expect(
         mockPrismaService.workspaceMember.findUnique,
-      ).not.toHaveBeenCalled();
+      ).not.toHaveBeenCalledWith({
+        where: {
+          workspaceId_userId: {
+            workspaceId: 'workspace-1',
+            userId: 'user-456',
+          },
+        },
+        select: { id: true },
+      });
       expect(executeSpy).toHaveBeenCalled();
     });
 
-    it('create: skips validation when no assignee provided (auto-assign creator)', async () => {
+    it('create: validates creator membership when no assignee provided (auto-assign creator)', async () => {
       const mockTask = {
         id: 'task-123',
         props: {
@@ -1233,8 +1315,32 @@ describe('TasksService', () => {
 
       await service.create({ title: 'New Task', projectId }, 'user-123');
 
-      expect(mockPrismaService.project.findUnique).not.toHaveBeenCalled();
+      expect(mockPrismaService.project.findUnique).toHaveBeenCalled();
+      expect(mockPrismaService.workspaceMember.findUnique).toHaveBeenCalledWith(
+        {
+          where: {
+            workspaceId_userId: {
+              workspaceId: 'workspace-1',
+              userId: 'user-123',
+            },
+          },
+          select: { role: true },
+        },
+      );
       expect(executeSpy).toHaveBeenCalled();
+    });
+
+    it('create: rejects a creator outside the project workspace (v1/MCP IDOR regression)', async () => {
+      // Sin assignee en el DTO, el caller (user-123) no es owner ni miembro:
+      // v1/MCP no pasan por CreateTaskGuard, el service debe rechazar con 403.
+      mockPrismaService.workspaceMember.findUnique.mockResolvedValue(null);
+      const executeSpy = jest.spyOn(CreateTaskUseCase.prototype, 'execute');
+
+      await expect(
+        service.create({ title: 'New Task', projectId } as any, 'user-123'),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(executeSpy).not.toHaveBeenCalled();
     });
 
     it('update: rejects reassigning to a user outside the workspace', async () => {
