@@ -422,6 +422,13 @@ export class OrdoApiClient {
     // sends httpOnly cookies via withCredentials instead.
     this.axios.interceptors.request.use(
       async (config) => {
+        // Skip for refresh endpoint to avoid circular dependency/deadlock,
+        // prevent sending expired tokens, and avoid false session teardown if
+        // navigator.onLine is stale-false while the backend is reachable.
+        if (config.url?.includes("/auth/refresh")) {
+          return config;
+        }
+
         // Offline honesto: ningún cliente (web/desktop) tiene outbox durable;
         // la cola de sync nunca se alimentó. Una mutación offline se pierde
         // en silencio si se deja pasar. Fallar rápido con error claro para
@@ -441,12 +448,6 @@ export class OrdoApiClient {
           offlineError.config = config;
           offlineError.__offline = true;
           return Promise.reject(offlineError);
-        }
-
-        // Skip for refresh endpoint to avoid circular dependency/deadlock
-        // and to prevent sending expired tokens to the refresh endpoint
-        if (config.url?.includes("/auth/refresh")) {
-          return config;
         }
 
         if (this.authTransport === 'credentialed') {

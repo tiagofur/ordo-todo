@@ -18,7 +18,7 @@ export function NoteItem({ note }: NoteItemProps) {
     id: note.id,
   });
   
-  const updateNote = useUpdateNote();
+  const { mutate: mutateNote } = useUpdateNote();
   const deleteNote = useDeleteNote();
   const [content, setContent] = useState(note.content);
   // Último contenido confirmado por el servidor. Mientras el texto local
@@ -40,7 +40,7 @@ export function NoteItem({ note }: NoteItemProps) {
     const timer = setTimeout(() => {
       if (content !== lastSavedRef.current) {
         const payload = content;
-        updateNote.mutate(
+        mutateNote(
           { id: note.id, data: { content: payload } },
           {
             onSuccess: () => {
@@ -54,19 +54,19 @@ export function NoteItem({ note }: NoteItemProps) {
       }
     }, 500);
     return () => clearTimeout(timer);
-  }, [content, note.id, updateNote]);
+  }, [content, note.id, mutateNote]);
 
   // Flush al desmontar: navegar/cerrar el board no debe perder edits pendientes.
   useEffect(
     () => () => {
       if (contentRef.current !== lastSavedRef.current) {
-        updateNote.mutate({
+        mutateNote({
           id: note.id,
           data: { content: contentRef.current },
         });
       }
     },
-    [note.id, updateNote],
+    [note.id, mutateNote],
   );
 
   // We use transform for the drag preview movement
