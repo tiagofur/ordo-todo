@@ -26,7 +26,16 @@ import { RedisService } from '../cache/redis.service';
 export class TokenBlacklistService {
   private readonly logger = new Logger(TokenBlacklistService.name);
   private readonly TOKEN_PREFIX = 'blacklist:token:';
+  private readonly USER_PREFIX = 'blacklist:user:';
   private readonly inMemoryBlacklist = new Map<string, number>();
+  // Epoch de revocación por usuario (en segundos, misma unidad que JWT `iat`).
+  // Espejo local con TTL para que un outage de Redis no resucite tokens
+  // revocados en esta instancia ni crezca sin límite.
+  private readonly inMemoryUserEpochs = new Map<
+    string,
+    { epochSeconds: number; expiresAt: number }
+  >();
+  private readonly USER_EPOCH_TTL_SECONDS = 8 * 24 * 3600;
 
   constructor(
     private readonly jwtService: JwtService,
@@ -110,10 +119,20 @@ export class TokenBlacklistService {
         this.inMemoryBlacklist.delete(jti);
       }
 
+      // When Redis is disabled (dev/test/single-instance memory mode), the
+      // local mirror above is the source of truth — avoid hitting existsStrict.
+      if (!this.redisService.isEnabled()) {
+        return false;
+      }
+
       const redisKey = `${this.TOKEN_PREFIX}${jti}`;
 
-      // Check if token exists in Redis blacklist
-      const isBlacklisted = await this.redisService.exists(redisKey);
+      // When Redis is enabled, query distributed blacklist with existsStrict
+      // so outages are logged loudly (degraded mode: local revocations remain
+      // enforced via inMemoryBlacklist above; unknown tokens degrade open for
+      // single-instance availability rather than logging out all users on a
+      // brief Redis restart).
+      const isBlacklisted = await this.redisService.existsStrict(redisKey);
 
       if (isBlacklisted) {
         this.logger.debug(`Token ${jti} is blacklisted`);
@@ -121,9 +140,81 @@ export class TokenBlacklistService {
 
       return Boolean(isBlacklisted);
     } catch (error) {
-      this.logger.error('Failed to check token blacklist status', error);
+      this.logger.error(
+        'Failed to check distributed token blacklist (Redis outage; only local mirror active)',
+        error,
+      );
       return false;
     }
+  }
+
+  /**
+   * Revoca TODOS los tokens (access/refresh) emitidos en o antes del segundo
+   * actual para un usuario. Se usa al cambiar/restablecer la contraseña: una
+   * sesión comprometida no puede sobrevivir al cambio de credenciales.
+   */
+  async revokeAllUserTokens(userId: string): Promise<void> {
+    const epochSeconds = Math.floor(Date.now() / 1000);
+    const expiresAt = Date.now() + this.USER_EPOCH_TTL_SECONDS * 1000;
+    const prev = this.inMemoryUserEpochs.get(userId);
+    const nextEpoch = Math.max(epochSeconds, prev?.epochSeconds ?? 0);
+    this.inMemoryUserEpochs.set(userId, { epochSeconds: nextEpoch, expiresAt });
+
+    if (this.redisService.isEnabled()) {
+      await this.redisService.set(
+        `${this.USER_PREFIX}${userId}`,
+        nextEpoch,
+        this.USER_EPOCH_TTL_SECONDS,
+      );
+    }
+  }
+
+  /**
+   * ¿Fue este token emitido en o antes del último epoch de revocación del usuario?
+   * Comparación en segundos enteros (misma granularidad que el claim `iat` del JWT,
+   * fail-closed en el segundo de revocación). Cuando Redis está habilitado, consulta
+   * Redis y fusiona monotónicamente con el espejo local (`Math.max`) para reflejar
+   * revocaciones de otras réplicas sin perder revocaciones locales durante un outage.
+   *
+   * @param issuedAtSeconds - claim `iat` del JWT (segundos)
+   */
+  async isUserTokenRevoked(
+    userId: string,
+    issuedAtSeconds?: number,
+  ): Promise<boolean> {
+    if (!issuedAtSeconds) return false;
+
+    const now = Date.now();
+    const localEntry = this.inMemoryUserEpochs.get(userId);
+    let effectiveEpoch: number | undefined;
+    if (localEntry) {
+      if (localEntry.expiresAt > now) {
+        effectiveEpoch = localEntry.epochSeconds;
+      } else {
+        this.inMemoryUserEpochs.delete(userId);
+      }
+    }
+
+    if (this.redisService.isEnabled()) {
+      const raw = await this.redisService.get<number>(
+        `${this.USER_PREFIX}${userId}`,
+      );
+      if (raw !== undefined && raw !== null) {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          effectiveEpoch =
+            effectiveEpoch !== undefined
+              ? Math.max(effectiveEpoch, parsed)
+              : parsed;
+          this.inMemoryUserEpochs.set(userId, {
+            epochSeconds: effectiveEpoch,
+            expiresAt: now + this.USER_EPOCH_TTL_SECONDS * 1000,
+          });
+        }
+      }
+    }
+
+    return effectiveEpoch !== undefined && issuedAtSeconds <= effectiveEpoch;
   }
 
   /**
@@ -134,6 +225,8 @@ export class TokenBlacklistService {
    */
   async cleanup(): Promise<void> {
     try {
+      this.inMemoryBlacklist.clear();
+      this.inMemoryUserEpochs.clear();
       // Delete all keys with the blacklist prefix
       await this.redisService.delPattern(`${this.TOKEN_PREFIX}*`);
       this.logger.debug('Blacklist cleared');
