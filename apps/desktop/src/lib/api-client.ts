@@ -5,7 +5,11 @@
  * Electron-specific token storage.
  */
 
-import { OrdoApiClient } from "@ordo-todo/api-client";
+import {
+  OrdoApiClient,
+  type AuthResponse,
+  type RefreshTokenDto,
+} from "@ordo-todo/api-client";
 import { ElectronStoreTokenStorage } from "./storage";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3101/api/v1";
@@ -18,7 +22,197 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3101/api/v1";
  * task sharing links, report generation). Everything else is inherited
  * from OrdoApiClient — do not re-add duplicates here.
  */
+const REFRESH_LOCK_KEY = "ordo_refresh_lock";
+const REFRESH_RESULT_KEY = "ordo_refresh_result";
+const REFRESH_RESULT_TTL_MS = 30_000;
+const REFRESH_LOCK_STALE_MS = 35_000;
+const REFRESH_WAIT_TIMEOUT_MS = 32_000;
+
+interface RefreshLockRecord {
+  owner: string;
+  ts: number;
+}
+
+interface RefreshResultRecord {
+  ts: number;
+  consumedFingerprint: string;
+  status: "ok" | "error";
+  response?: AuthResponse;
+  message?: string;
+}
+
+function tokenFingerprint(token: string): string {
+  // Deterministic non-secret fingerprint for correlating concurrent/staggered
+  // refreshes of the exact same single-use refresh token.
+  let hash = 2166136261;
+  for (let i = 0; i < token.length; i++) {
+    hash ^= token.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${token.length}:${(hash >>> 0).toString(36)}`;
+}
+
+function safeReadJson<T>(key: string): T | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeWriteJson(key: string, value: unknown): void {
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {
+    // Storage quota / privacy mode must never discard rotated tokens.
+  }
+}
+
+function safeRemoveItem(key: string): void {
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage errors during cleanup.
+  }
+}
+
+export function clearCrossWindowRefreshCache(): void {
+  safeRemoveItem(REFRESH_LOCK_KEY);
+  safeRemoveItem(REFRESH_RESULT_KEY);
+}
+
+function unwrapTemplate<T>(raw: T): T {
+  if (raw && typeof raw === "object" && "props" in raw && (raw as { props?: unknown }).props) {
+    return (raw as { props: T }).props;
+  }
+  return raw;
+}
+
 export class DesktopApiClient extends OrdoApiClient {
+  /**
+   * Mutex de refresh entre ventanas (main + mini-timer comparten el mismo
+   * refresh token single-use). Usa Web Locks API (`navigator.locks`) cuando
+   * está disponible y fallback por `localStorage` con huella del token
+   * consumido, propagación de errores y limpieza al hacer logout.
+   */
+  async refreshToken(data: RefreshTokenDto): Promise<AuthResponse> {
+    const fingerprint = tokenFingerprint(data.refreshToken);
+
+    const checkCachedResult = (): { hit: true; response: AuthResponse } | { hit: false } => {
+      const result = safeReadJson<RefreshResultRecord>(REFRESH_RESULT_KEY);
+      if (
+        !result ||
+        result.consumedFingerprint !== fingerprint ||
+        Date.now() - result.ts > REFRESH_RESULT_TTL_MS
+      ) {
+        return { hit: false };
+      }
+      if (result.status === "ok" && result.response?.accessToken) {
+        return { hit: true, response: result.response };
+      }
+      if (result.status === "error") {
+        throw new Error(result.message || "Token refresh failed");
+      }
+      return { hit: false };
+    };
+
+    // Fast path: another window already refreshed (or failed) this exact token
+    // moments ago (closes the staggered race after lock release).
+    const immediate = checkCachedResult();
+    if (immediate.hit) {
+      return immediate.response;
+    }
+
+    const executeRefresh = async (): Promise<AuthResponse> => {
+      // Re-check inside critical section after waiting for the lock.
+      const inside = checkCachedResult();
+      if (inside.hit) {
+        return inside.response;
+      }
+
+      try {
+        const response = await super.refreshToken(data);
+        safeWriteJson(REFRESH_RESULT_KEY, {
+          ts: Date.now(),
+          consumedFingerprint: fingerprint,
+          status: "ok",
+          response,
+        } satisfies RefreshResultRecord);
+        return response;
+      } catch (err) {
+        safeWriteJson(REFRESH_RESULT_KEY, {
+          ts: Date.now(),
+          consumedFingerprint: fingerprint,
+          status: "error",
+          message: err instanceof Error ? err.message : "Token refresh failed",
+        } satisfies RefreshResultRecord);
+        throw err;
+      }
+    };
+
+    // Prefer atomic Web Locks API across webviews sharing the origin.
+    const webLocks =
+      typeof navigator !== "undefined" ? navigator.locks : undefined;
+    if (webLocks && typeof webLocks.request === "function") {
+      return webLocks.request("ordo_refresh", () => executeRefresh());
+    }
+
+    // Fallback when navigator.locks is unavailable (e.g. jsdom tests):
+    const ownerId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const start = Date.now();
+    const lock = safeReadJson<RefreshLockRecord>(REFRESH_LOCK_KEY);
+    const lockStale = !lock || Date.now() - lock.ts > REFRESH_LOCK_STALE_MS;
+
+    if (lockStale) {
+      safeWriteJson(REFRESH_LOCK_KEY, {
+        owner: ownerId,
+        ts: Date.now(),
+      } satisfies RefreshLockRecord);
+      await new Promise((r) => setTimeout(r, 30 + Math.random() * 60));
+      if (safeReadJson<RefreshLockRecord>(REFRESH_LOCK_KEY)?.owner === ownerId) {
+        try {
+          return await executeRefresh();
+        } finally {
+          if (
+            safeReadJson<RefreshLockRecord>(REFRESH_LOCK_KEY)?.owner === ownerId
+          ) {
+            safeRemoveItem(REFRESH_LOCK_KEY);
+          }
+        }
+      }
+    }
+
+    // Another window owns the fallback lock: wait for its published outcome.
+    while (Date.now() - start < REFRESH_WAIT_TIMEOUT_MS) {
+      await new Promise((r) => setTimeout(r, 50));
+      const published = checkCachedResult();
+      if (published.hit) {
+        return published.response;
+      }
+      if (!safeReadJson<RefreshLockRecord>(REFRESH_LOCK_KEY)) {
+        // Lock released — re-check one last time before giving up.
+        const finalCheck = checkCachedResult();
+        if (finalCheck.hit) {
+          return finalCheck.response;
+        }
+        break;
+      }
+    }
+
+    return executeRefresh();
+  }
+
+  override async logout(): Promise<void> {
+    clearCrossWindowRefreshCache();
+    return super.logout();
+  }
+
   // Public method to access base URL
   getBaseUrl(): string {
     return this.axios.defaults.baseURL || "";
@@ -86,6 +280,36 @@ export class DesktopApiClient extends OrdoApiClient {
     return response.data;
   }
 
+  // ============ TEMPLATES ============
+
+  async getTemplates(workspaceId: string) {
+    const response = await this.axios.get("/templates", {
+      params: { workspaceId },
+    });
+    return Array.isArray(response.data)
+      ? response.data.map(unwrapTemplate)
+      : response.data;
+  }
+
+  async getTemplate(id: string) {
+    const response = await this.axios.get(`/templates/${id}`);
+    return unwrapTemplate(response.data);
+  }
+
+  async createTemplate(data: object) {
+    const response = await this.axios.post("/templates", data);
+    return unwrapTemplate(response.data);
+  }
+
+  async updateTemplate(id: string, data: object) {
+    const response = await this.axios.patch(`/templates/${id}`, data);
+    return unwrapTemplate(response.data);
+  }
+
+  async deleteTemplate(id: string) {
+    await this.axios.delete(`/templates/${id}`);
+  }
+
   // ============ REPORTS ============
 
   async generateReport(params: { type: "WEEKLY" | "MONTHLY"; scope: string }) {
@@ -123,6 +347,7 @@ export const apiClient = new DesktopApiClient({
       try {
         localStorage.removeItem("auth_token");
         localStorage.removeItem("refresh_token");
+        clearCrossWindowRefreshCache();
       } catch {
         // Sin DOM/privacidad estricta: sigue con el resto del teardown.
       }

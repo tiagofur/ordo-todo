@@ -177,10 +177,22 @@ pub fn run() {
                         }
                     }
                     "pomodoro_start" => {
-                        let _ = app.emit("tray-pomodoro-start", ());
+                        // Evento unificado del timer dirigido solo a la ventana
+                        // `main` (evita doble ejecución si hay más webviews).
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.emit(
+                                "timer:action",
+                                serde_json::json!({ "type": "start" }),
+                            );
+                        }
                     }
                     "pomodoro_toggle" => {
-                        let _ = app.emit("tray-pomodoro-toggle", ());
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.emit(
+                                "timer:action",
+                                serde_json::json!({ "type": "toggle" }),
+                            );
+                        }
                     }
                     "timer" => {
                         let _ = toggle_mini_timer(app.clone());

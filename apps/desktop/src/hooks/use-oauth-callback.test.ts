@@ -138,6 +138,19 @@ describe('useOAuthCallback (desktop deep links)', () => {
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
+  it('rejects session-fixation URLs with wrong host/path or non-ordo protocol', async () => {
+    renderHook(() => useOAuthCallback());
+    await act(async () => {});
+
+    await act(async () => {
+      mocks.deepLinkHandlers[0]('ordo://other/path?access_token=evil&refresh_token=evil');
+      mocks.deepLinkHandlers[0]('https://auth/callback?access_token=evil&refresh_token=evil');
+    });
+
+    expect(mocks.storeOAuthTokens).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
   it('surfaces OAuth errors without navigating', async () => {
     renderHook(() => useOAuthCallback());
     await act(async () => {});

@@ -46,21 +46,24 @@ describe('TemplatesService', () => {
   });
 
   describe('create', () => {
-    it('should create a new template', async () => {
+    it('should create a new template and return flat props', async () => {
       const dto = {
         name: 'New Template',
         workspaceId: mockWorkspaceId,
         defaultPriority: 'HIGH' as any,
       };
-      templateRepository.create.mockResolvedValue({
-        ...mockTemplate,
-        name: dto.name,
-      } as any);
+      templateRepository.create.mockResolvedValue(
+        new TaskTemplate({
+          ...mockTemplate.props,
+          name: dto.name,
+        }),
+      );
 
       const result = await service.create(dto);
 
       expect(templateRepository.create).toHaveBeenCalled();
       expect(result.name).toBe(dto.name);
+      expect(result.workspaceId).toBe(mockWorkspaceId);
     });
   });
 
@@ -114,12 +117,14 @@ describe('TemplatesService', () => {
   });
 
   describe('update', () => {
-    it('should update an existing template', async () => {
+    it('should update an existing template and return flat props', async () => {
       templateRepository.findById.mockResolvedValue(mockTemplate);
-      templateRepository.update.mockResolvedValue({
-        ...mockTemplate,
-        name: 'Updated',
-      } as any);
+      templateRepository.update.mockResolvedValue(
+        new TaskTemplate({
+          ...mockTemplate.props,
+          name: 'Updated',
+        }),
+      );
 
       const result = await service.update(mockTemplateId, {
         name: 'Updated',

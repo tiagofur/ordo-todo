@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CheckSquare, MoreVertical, Trash2, Flag, Calendar, Edit, ListTodo, CalendarClock, CalendarCheck, Share2 } from "lucide-react";
-import { useUpdateTask, useTask } from "@/hooks/api";
+import { useUpdateTask, useTask, useDeleteTask } from "@/hooks/api";
 import {
   cn,
   Badge,
@@ -84,6 +84,7 @@ export function TaskCard({ task: initialTask, isSelected, onOpenDetail, index = 
 
   // Handle completion toggle
   const updateTaskMutation = useUpdateTask();
+  const deleteTask = useDeleteTask();
 
   const handleOpenDetailFn = () => {
      if (onOpenDetail) {
@@ -94,9 +95,16 @@ export function TaskCard({ task: initialTask, isSelected, onOpenDetail, index = 
   };
 
   const handleDelete = () => {
-    // Implement delete logic or emit event
-    // For now we just console log as the desktop version handles this usually via parent or context
-    console.log("Delete not implemented in card directly for desktop yet, requires context");
+    const id = task.id ?? initialTask.id;
+    if (!id) return;
+    // Mismo patrón que el detail panel: confirmación + toast de resultado.
+    // Antes el item "Delete" del menú no hacía nada (solo console.log).
+    if (confirm(t('TaskCard.deleteConfirm', '¿Estás seguro de eliminar esta tarea?'))) {
+      deleteTask.mutate(String(id), {
+        onSuccess: () => toast.success(t('TaskCard.deleted', 'Tarea eliminada')),
+        onError: () => toast.error(t('TaskCard.deleteError', 'Error al eliminar')),
+      });
+    }
   };
 
   return (
@@ -157,7 +165,7 @@ export function TaskCard({ task: initialTask, isSelected, onOpenDetail, index = 
                   Compartir
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); /* Add delete handler */ }} className="text-red-600 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/20">
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDelete(); }} className="text-red-600 focus:text-red-600 focus:bg-red-50 dark:focus:bg-red-950/20">
                   <Trash2 className="mr-2 h-4 w-4" />
                   {t('TaskCard.actions.delete')}
                 </DropdownMenuItem>

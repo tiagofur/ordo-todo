@@ -51,13 +51,25 @@ export function useOAuthCallback() {
       processedUrls.current.add(url);
 
       const params: Record<string, string> = {};
+      let parsed: URL;
       try {
-        new URL(url).searchParams.forEach((val, key) => {
-          params[key] = val;
-        });
+        parsed = new URL(url);
       } catch {
         return;
       }
+      // Solo el callback OAuth legítimo (ordo://auth/callback). Antes
+      // cualquier ordo://...?access_token=... fijaba la sesión (session
+      // fixation desde una web o proceso local).
+      if (
+        parsed.protocol !== "ordo:" ||
+        parsed.host !== "auth" ||
+        parsed.pathname !== "/callback"
+      ) {
+        return;
+      }
+      parsed.searchParams.forEach((val, key) => {
+        params[key] = val;
+      });
       if (params.access_token || params.accessToken || params.token || params.error) {
         await handleAuthCallback(params);
       }

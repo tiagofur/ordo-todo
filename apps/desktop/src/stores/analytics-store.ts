@@ -10,6 +10,10 @@ import { persist } from 'zustand/middleware';
 import { apiClient } from '@/lib/api-client';
 import { toast } from 'sonner';
 
+// Per-window interval handle (never stored in shared localStorage so main and
+// mini-timer windows cannot cancel each other's timers or leak intervals).
+let syncIntervalId: ReturnType<typeof setInterval> | null = null;
+
 // Types
 interface AnalyticsEvent {
   id: string;
@@ -166,15 +170,15 @@ export const useAnalyticsStore = create<AnalyticsStore>()(
         // Start monitoring performance
         get().monitorPerformance();
 
-        // Set up automatic sync
-        const syncInterval = setInterval(() => {
+        // Set up automatic sync (clear any previous interval first to avoid leaks)
+        if (syncIntervalId !== null) {
+          clearInterval(syncIntervalId);
+        }
+        syncIntervalId = setInterval(() => {
           if (get().consentGiven) {
             get().syncAnalytics();
           }
         }, 60000); // Sync every minute
-
-        // Store interval for cleanup
-        localStorage.setItem('analyticsSyncInterval', syncInterval.toString());
       },
 
       // End Analytics Session
@@ -201,11 +205,10 @@ export const useAnalyticsStore = create<AnalyticsStore>()(
           },
         });
 
-        // Clear sync interval
-        const intervalId = localStorage.getItem('analyticsSyncInterval');
-        if (intervalId) {
-          clearInterval(parseInt(intervalId));
-          localStorage.removeItem('analyticsSyncInterval');
+        // Clear sync interval for this window
+        if (syncIntervalId !== null) {
+          clearInterval(syncIntervalId);
+          syncIntervalId = null;
         }
 
         // Final sync
@@ -560,18 +563,6 @@ export const useAnalyticsStore = create<AnalyticsStore>()(
           const memory = (performance as any).memory;
           get().trackPerformance('memoryUsage', memory.usedJSHeapSize);
         }
-
-        // API Response Time Monitoring
-        const originalFetch = window.fetch;
-        window.fetch = async (...args) => {
-          const start = Date.now();
-          const response = await originalFetch(...args);
-          const duration = Date.now() - start;
-
-          get().trackPerformance('apiResponse', duration);
-
-          return response;
-        };
       },
     }),
     {
@@ -610,8 +601,12 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     const analytics = useAnalyticsStore.getState();
     if (document.hidden) {
-      analytics.endSession();
-    } else {
+      if (analytics.isTracking) {
+        analytics.endSession();
+      }
+    } else if (analytics.consentGiven) {
+      // Sin consentimiento no se inicia sesión de analytics (antes cada
+      // alt-tab arrancaba tracking y envolvía window.fetch de nuevo).
       analytics.startSession();
     }
   });
