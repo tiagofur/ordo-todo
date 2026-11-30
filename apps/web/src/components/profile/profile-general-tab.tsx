@@ -21,6 +21,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useUsernameValidation } from "@ordo-todo/hooks";
+import { packageApiClient } from "@/lib/package-api-client";
 import {
   cn,
   Card,
@@ -104,7 +105,7 @@ export function ProfileGeneralTab({
   });
 
   const { validationResult, validateUsername, resetValidation } = useUsernameValidation({
-    apiClient: {} as unknown as Parameters<typeof useUsernameValidation>[0]["apiClient"],
+    apiClient: packageApiClient,
     minLength: 3,
     maxLength: 20,
     debounceMs: 500,

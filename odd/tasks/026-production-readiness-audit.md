@@ -68,7 +68,13 @@
 | F26 | **Mutex de refresh entre ventanas desktop (D4)**: `DesktopApiClient.refreshToken` con lock+resultado en localStorage; main+mini-timer ya no compiten por el refresh single-use (la perdedora adopta el resultado publicado, sin 401→logout doble). | `apps/desktop/src/lib/api-client.ts` + test nuevo (2 instancias, 1 llamada de red) | vitest desktop 14 files/125 ✅ |
 | F27 | **Quick wins web/ui**: `estimatedMinutes` inválido ya no bloquea el submit en silencio (error visible + aria-invalid + mensaje zod); dashboard sin hydration mismatch (rama horaria tras montar, determinista en SSR). | `packages/ui create-task-dialog.tsx`, `dashboard/page.tsx` | gate 46/46 ✅ |
 
-**P0 restante tras esta tanda**: web mediums (sonidos del timer autoplay+leak de AudioContext, username check fail-open, collaboration socket re-une rooms stale tras reconnect) + inventario MEDIUM/LOW del doc. **P1 (decisiones owner)**: borrado de cuenta en cascada, billing invoice.paid, Android keystore/iOS App Group.
+**P0 restante tras esta tanda**: ~~web mediums~~ → cubiertos en F28 (PR12). Queda el inventario MEDIUM/LOW del doc (no bloqueantes de producción). **P1 (decisiones owner)**: borrado de cuenta en cascada, billing invoice.paid, Android keystore/iOS App Group.
+
+## Cuarta tanda — web mediums (F28, PR12)
+
+| # | Fix | Archivos | Evidencia |
+|---|---|---|---|
+| F28 | **Web mediums**: (1) sonidos del timer nunca sonaban (AudioContext suspended sin resume, creado en mount sin gesto) + leak de contexts por remount → lazy en playSound + resume() + close al desmontar; iconos de notificación apuntaban a paths inexistentes → /icons/icon-192.png. (2) Username check fail-open (fetch a ruta relativa inexistente en Next → 404 → "available") → usa el cliente inyectado (checkUsernameAvailability), fail-closed (isAvailable null + mensaje), cleanup de timeout y guard de mounted; profile-general-tab pasaba {} como cliente → packageApiClient real. (3) Collaboration socket re-unía rooms stale tras reconnect (closure inicial) → refs de workspace/task actuales en connect/cleanup. | `use-timer-notifications.ts`, `use-username-validation.ts`+test, `profile-general-tab.tsx`, `use-collaboration-socket.ts` | hooks 171/171, gate turbo 46/46 ✅ |
 
 ## Hallazgos pendientes (verificados en código por las auditorías; spot-check local de los críticos)
 
@@ -180,3 +186,4 @@
 - **L2** (2026-11-30, sesión): auditoría completa (3 agentes + verificación local), baseline verde, F1–F10 aplicados y verificados. Incidente operativo: el compose de test sin nombre de proyecto recreó el postgres dev (F7 lo corrige); stack dev restaurado y migración pendiente aplicada (F8), sin pérdida de datos.
 - **L3** (2026-11-30, owner): elige "P0 seguridad/datos" + "Offline: UI honesta ya". Tanda 2 (F11–F22) aplicada: revocación de refresh/sesiones reales/WS/Redis, teardown de sesión web, settings honestos, offline honesto con guard de mutaciones, templates/tray/delete desktop, deep-link path check. Evidencia: e2e auth-revocation 5/5, suite e2e completa, gate turbo types+tests+build, cargo check.
 - **L4** (2026-11-30, sesión): "sigamos" → tanda 1 commiteada en 10 work-units (rama fix/production-readiness-026) + tanda 3 (F23–F27): DailyMetrics atómico, tiempo en interrupt/switch, OAuth state nonce, mutex refresh desktop, quick wins ui/web. Evidencia: e2e 18/18 suites 158 tests, backend 1702, core 519, desktop 125, gate turbo 46/46. Hallazgo colateral: web tiene su propio PrismaAnalyticsRepository (src/server/repositories) que también implementa la interfaz core — actualizado en F23.
+- **L5** (2026-11-30, owner): "preparamos los PRs y seguimos con web mediums" → cadena de 11 PRs stacked (#583–#593, todos ≤400 líneas, sin size:exception; auth partido en 3 slices y analytics en 2; contenido de la cadena idéntico a la rama verificada). PR12 con F28 web mediums sobre el tope. P0 de la auditoría cerrado; quedan MEDIUM/LOW no bloqueantes y P1 con decisiones owner.
