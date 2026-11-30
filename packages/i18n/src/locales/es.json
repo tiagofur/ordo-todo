@@ -455,7 +455,8 @@
       "urgent": "Urgente"
     },
     "validation": {
-      "titleRequired": "El título es obligatorio"
+      "titleRequired": "El título es obligatorio",
+      "estimatedMinutesInvalid": "Ingresa un número entero de minutos (1 o más)"
     },
     "formAssignee": "Asignar a",
     "formUnassigned": "Sin asignar",

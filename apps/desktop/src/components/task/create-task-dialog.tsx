@@ -153,6 +153,10 @@ export function CreateTaskDialog({
         "CreateTask.validation.titleRequired",
         "El título es requerido"
       ),
+      estimatedMinutesInvalid: t(
+        "CreateTask.validation.estimatedMinutesInvalid",
+        "Ingresa un número entero de minutos (1 o más)"
+      ),
     },
   };
 
