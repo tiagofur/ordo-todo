@@ -45,6 +45,18 @@ export function useCollaborationSocket({
     onTaskUpdatedRef.current = onTaskUpdated;
   }, [onTaskUpdated]);
 
+  // Refs de las rooms actuales: el handler de connect se registra una vez
+  // (deps [enabled]); sin refs, tras un reconnect re-unía las rooms del
+  // workspace/task iniciales (presence del workspace equivocado).
+  const workspaceIdRef = useRef(workspaceId);
+  const taskIdRef = useRef(taskId);
+  useEffect(() => {
+    workspaceIdRef.current = workspaceId;
+  }, [workspaceId]);
+  useEffect(() => {
+    taskIdRef.current = taskId;
+  }, [taskId]);
+
   useEffect(() => {
     if (typeof window === "undefined" || !enabled) return;
 
@@ -70,11 +82,13 @@ export function useCollaborationSocket({
 
     socket.on("connect", () => {
       setIsConnected(true);
-      if (workspaceId) {
-        socket.emit("join-workspace", { workspaceId });
+      const currentWorkspaceId = workspaceIdRef.current;
+      const currentTaskId = taskIdRef.current;
+      if (currentWorkspaceId) {
+        socket.emit("join-workspace", { workspaceId: currentWorkspaceId });
       }
-      if (taskId) {
-        socket.emit("join-task", { taskId, workspaceId });
+      if (currentTaskId) {
+        socket.emit("join-task", { taskId: currentTaskId, workspaceId: currentWorkspaceId });
       }
     });
 
@@ -97,11 +111,13 @@ export function useCollaborationSocket({
     });
 
     return () => {
-      if (taskId) {
-        socket.emit("leave-task", { taskId });
+      const currentTaskId = taskIdRef.current;
+      const currentWorkspaceId = workspaceIdRef.current;
+      if (currentTaskId) {
+        socket.emit("leave-task", { taskId: currentTaskId });
       }
-      if (workspaceId) {
-        socket.emit("leave-workspace", { workspaceId });
+      if (currentWorkspaceId) {
+        socket.emit("leave-workspace", { workspaceId: currentWorkspaceId });
       }
       socket.disconnect();
       socketRef.current = null;

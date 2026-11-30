@@ -73,6 +73,16 @@ export function useUsernameValidation({
   }, [minLength, maxLength]);
 
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
 
   // Debounced function to check username availability
   const checkUsernameAvailability = useCallback(
@@ -101,54 +111,40 @@ export function useUsernameValidation({
           return;
         }
 
+        if (!mountedRef.current) return;
         setValidationResult(prev => ({ ...prev, isLoading: true }));
 
         try {
-          // Try to get API URL from environment or use relative path
-          const baseUrl = typeof window !== 'undefined'
-            ? (window as any).__ENV__?.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || ''
-            : '';
-
-          // Use /api/v1 prefix for the backend endpoint
-          const apiUrl = baseUrl ? `${baseUrl}/auth/check-username` : '/api/v1/auth/check-username';
-
-          const response = await fetch(apiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username }),
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            setValidationResult({
-              isValid: true,
-              isAvailable: data.available,
-              message: data.available ? 'Username is available!' : 'Username is already taken',
-              isLoading: false,
-            });
-            setLastCheckedUsername(username);
-          } else {
-            // Fallback: assume username is available if API fails
-            setValidationResult({
-              isValid: true,
-              isAvailable: true,
-              message: 'Username format is valid',
-              isLoading: false,
-            });
+          // Usar el cliente inyectado (ruta correcta + auth/CSRF del cliente).
+          // Antes: fetch a '/api/v1/auth/check-username' relativo al origen
+          // WEB (no existe tal ruta en Next) → 404 → fail-open.
+          if (typeof apiClient?.checkUsernameAvailability !== 'function') {
+            throw new Error('apiClient.checkUsernameAvailability not available');
           }
-        } catch (error) {
-          console.warn('Username availability check failed:', error);
-          // Fallback: assume username is available if API fails
+          const data = await apiClient.checkUsernameAvailability(username);
+          if (!mountedRef.current) return;
           setValidationResult({
             isValid: true,
-            isAvailable: true,
-            message: 'Username format is valid',
+            isAvailable: data.available,
+            message: data.available ? 'Username is available!' : 'Username is already taken',
+            isLoading: false,
+          });
+          setLastCheckedUsername(username);
+        } catch (error) {
+          console.warn('Username availability check failed:', error);
+          if (!mountedRef.current) return;
+          // Fail-closed: no afirmar "disponible" si no se pudo verificar
+          // (antes un username tomado pasaba la validación cliente).
+          setValidationResult({
+            isValid: true,
+            isAvailable: null,
+            message: 'Could not verify availability — try again',
             isLoading: false,
           });
         }
       }, debounceMs);
     },
-    [lastCheckedUsername, debounceMs, currentUsername]
+    [apiClient, lastCheckedUsername, debounceMs, currentUsername]
   );
 
   const validateUsername = useCallback(

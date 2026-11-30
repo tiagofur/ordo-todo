@@ -2,15 +2,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useUsernameValidation, generateUsernameSuggestions } from '../use-username-validation';
 
-// Mock fetch
-global.fetch = vi.fn();
-
 describe('useUsernameValidation', () => {
-    const mockApiClient = {} as any;
+    const mockApiClient = {
+        checkUsernameAvailability: vi.fn(),
+    } as any;
 
     beforeEach(() => {
         vi.clearAllMocks();
     });
+
+    const waitForDebounce = async () => {
+        await act(async () => {
+            await new Promise(resolve => setTimeout(resolve, 10));
+        });
+    };
 
     it('should validate format correctly: too short', async () => {
         const { result } = renderHook(() => useUsernameValidation({ apiClient: mockApiClient }));
@@ -35,10 +40,7 @@ describe('useUsernameValidation', () => {
     });
 
     it('should validate format correctly: valid format', async () => {
-        (global.fetch as any).mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve({ available: true }),
-        });
+        mockApiClient.checkUsernameAvailability.mockResolvedValue({ available: true });
 
         const { result } = renderHook(() => useUsernameValidation({
             apiClient: mockApiClient,
@@ -48,21 +50,15 @@ describe('useUsernameValidation', () => {
         await act(async () => {
             await result.current.validateUsername('valid_user');
         });
+        await waitForDebounce();
 
-        // Wait for the internal setTimeout in the hook
-        await act(async () => {
-            await new Promise(resolve => setTimeout(resolve, 10));
-        });
-
+        expect(mockApiClient.checkUsernameAvailability).toHaveBeenCalledWith('valid_user');
         expect(result.current.validationResult.isValid).toBe(true);
         expect(result.current.validationResult.isAvailable).toBe(true);
     });
 
     it('should handle unavailable username', async () => {
-        (global.fetch as any).mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve({ available: false }),
-        });
+        mockApiClient.checkUsernameAvailability.mockResolvedValue({ available: false });
 
         const { result } = renderHook(() => useUsernameValidation({
             apiClient: mockApiClient,
@@ -72,17 +68,14 @@ describe('useUsernameValidation', () => {
         await act(async () => {
             await result.current.validateUsername('taken_user');
         });
-
-        await act(async () => {
-            await new Promise(resolve => setTimeout(resolve, 10));
-        });
+        await waitForDebounce();
 
         expect(result.current.validationResult.isAvailable).toBe(false);
         expect(result.current.validationResult.message).toBe('Username is already taken');
     });
 
-    it('should handle API failure gracefully', async () => {
-        (global.fetch as any).mockRejectedValue(new Error('API Down'));
+    it('fails closed when the API check fails (no fake "available")', async () => {
+        mockApiClient.checkUsernameAvailability.mockRejectedValue(new Error('API Down'));
 
         const { result } = renderHook(() => useUsernameValidation({
             apiClient: mockApiClient,
@@ -92,13 +85,26 @@ describe('useUsernameValidation', () => {
         await act(async () => {
             await result.current.validateUsername('any_user');
         });
+        await waitForDebounce();
+
+        // Antes: fail-open (isAvailable true) dejaba pasar usernames tomados.
+        expect(result.current.validationResult.isValid).toBe(true);
+        expect(result.current.validationResult.isAvailable).toBeNull();
+        expect(result.current.validationResult.message).toContain('Could not verify');
+    });
+
+    it('fails closed when the injected client lacks the method', async () => {
+        const { result } = renderHook(() => useUsernameValidation({
+            apiClient: {} as any,
+            debounceMs: 0
+        }));
 
         await act(async () => {
-            await new Promise(resolve => setTimeout(resolve, 10));
+            await result.current.validateUsername('some_user');
         });
+        await waitForDebounce();
 
-        expect(result.current.validationResult.isValid).toBe(true);
-        expect(result.current.validationResult.isAvailable).toBe(true);
+        expect(result.current.validationResult.isAvailable).toBeNull();
     });
 });
 

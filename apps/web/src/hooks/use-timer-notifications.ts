@@ -18,18 +18,31 @@ export function useTimerNotifications({ soundEnabled, notificationsEnabled }: No
         }
     }, [notificationsEnabled]);
 
-    // Initialize audio context
+    // Initialize audio context lazily en playSound: crearlo en mount lo
+    // dejaba 'suspended' (autoplay policy) y cada remount acumulaba un
+    // AudioContext más (los browsers capan ~6). Cleanup al desmontar.
     useEffect(() => {
-        if (soundEnabled && !audioContextRef.current) {
-            audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
-        }
-    }, [soundEnabled]);
+        return () => {
+            void audioContextRef.current?.close();
+            audioContextRef.current = null;
+        };
+    }, []);
 
     // Play sound using Web Audio API
     const playSound = useCallback((frequency: number = 440, duration: number = 200) => {
-        if (!soundEnabled || !audioContextRef.current) return;
+        if (!soundEnabled) return;
 
+        if (!audioContextRef.current) {
+            const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+            if (!Ctor) return;
+            audioContextRef.current = new Ctor();
+        }
         const ctx = audioContextRef.current;
+        // Sin resume() el contexto queda suspended y el sonido nunca suena.
+        if (ctx.state === "suspended") {
+            void ctx.resume();
+        }
+
         const oscillator = ctx.createOscillator();
         const gainNode = ctx.createGain();
 
@@ -59,8 +72,8 @@ export function useTimerNotifications({ soundEnabled, notificationsEnabled }: No
         if (notificationPermission.current === "granted") {
             new Notification(title, {
                 body,
-                icon: icon || "/icon-192.png",
-                badge: "/icon-96.png",
+                icon: icon || "/icons/icon-192.png",
+                badge: "/icons/icon-192.png",
                 tag: "ordo-timer",
                 requireInteraction: false,
                 silent: !soundEnabled, // Use browser sound if our sound is disabled
