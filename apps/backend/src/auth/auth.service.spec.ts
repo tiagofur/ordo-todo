@@ -12,6 +12,7 @@ import { User, InviteCode } from '@ordo-todo/core';
 import { AuthService } from './auth.service';
 import { BcryptCryptoProvider } from './crypto/bcrypt-crypto.provider';
 import { TokenBlacklistService } from './token-blacklist.service';
+import { SessionsService } from './sessions.service';
 import { PlanLifecycleService } from '../billing/plan-lifecycle.service';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { RegisterDto } from './dto/register.dto';
@@ -74,6 +75,19 @@ describe('AuthService', () => {
   const mockTokenBlacklistService = {
     blacklist: jest.fn(),
     isBlacklisted: jest.fn(),
+    isUserTokenRevoked: jest.fn().mockResolvedValue(false),
+    revokeAllUserTokens: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const mockSessionsService = {
+    createSession: jest.fn().mockResolvedValue('session-1'),
+    getSessionCount: jest.fn().mockResolvedValue(0),
+    hasAnySession: jest.fn().mockResolvedValue(false),
+    isValidSession: jest.fn().mockResolvedValue(true),
+    getSessionByRefreshToken: jest.fn().mockResolvedValue(null),
+    revokeSession: jest.fn().mockResolvedValue(undefined),
+    revokeAllSessions: jest.fn().mockResolvedValue(0),
+    updateSessionActivity: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockAuthAuditService = {
@@ -102,6 +116,14 @@ describe('AuthService', () => {
     mockTokenBlacklistService.isBlacklisted
       .mockReset()
       .mockResolvedValue(false);
+    mockTokenBlacklistService.isUserTokenRevoked
+      .mockReset()
+      .mockResolvedValue(false);
+    mockSessionsService.getSessionCount.mockReset().mockResolvedValue(0);
+    mockSessionsService.hasAnySession.mockReset().mockResolvedValue(false);
+    mockSessionsService.getSessionByRefreshToken
+      .mockReset()
+      .mockResolvedValue(null);
     mockAuthAuditService.loginSuccess.mockReset().mockResolvedValue(undefined);
     mockAuthAuditService.loginFailed.mockReset().mockResolvedValue(undefined);
 
@@ -140,6 +162,10 @@ describe('AuthService', () => {
         {
           provide: TokenBlacklistService,
           useValue: mockTokenBlacklistService,
+        },
+        {
+          provide: SessionsService,
+          useValue: mockSessionsService,
         },
         {
           provide: AuthAuditService,

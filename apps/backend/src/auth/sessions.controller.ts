@@ -105,6 +105,50 @@ export class SessionsController {
   }
 
   /**
+   * Revoke all sessions except the current one
+   * Declared before `:sessionId` so static path `others/all` is not shadowed.
+   */
+  @Delete('others/all')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Revoke all other sessions',
+    description:
+      'Revokes all sessions except the current one, logging out all other devices',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Other sessions revoked successfully',
+    schema: {
+      type: 'object',
+      properties: {
+        message: { type: 'string', example: 'Revoked 2 sessions' },
+        revokedCount: { type: 'number', example: 2 },
+      },
+    },
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async revokeOtherSessions(
+    @CurrentUser() user: RequestUser,
+    @Req() req: Request,
+  ): Promise<{ message: string; revokedCount: number }> {
+    const refreshToken = req.cookies?.refresh_token;
+
+    if (!refreshToken) {
+      throw new UnauthorizedException('No active session found');
+    }
+
+    const revokedCount = await this.sessionsService.revokeAllOtherSessions(
+      user.id,
+      refreshToken,
+    );
+
+    return {
+      message: `Revoked ${revokedCount} session${revokedCount !== 1 ? 's' : ''}`,
+      revokedCount,
+    };
+  }
+
+  /**
    * Revoke a specific session by ID
    */
   @Delete(':sessionId')
@@ -155,49 +199,6 @@ export class SessionsController {
     return {
       message: 'Session revoked successfully',
       sessionId,
-    };
-  }
-
-  /**
-   * Revoke all sessions except the current one
-   */
-  @Delete('others/all')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Revoke all other sessions',
-    description:
-      'Revokes all sessions except the current one, logging out all other devices',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Other sessions revoked successfully',
-    schema: {
-      type: 'object',
-      properties: {
-        message: { type: 'string', example: 'Revoked 2 sessions' },
-        revokedCount: { type: 'number', example: 2 },
-      },
-    },
-  })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async revokeOtherSessions(
-    @CurrentUser() user: RequestUser,
-    @Req() req: Request,
-  ): Promise<{ message: string; revokedCount: number }> {
-    const refreshToken = req.cookies?.refresh_token;
-
-    if (!refreshToken) {
-      throw new UnauthorizedException('No active session found');
-    }
-
-    const revokedCount = await this.sessionsService.revokeAllOtherSessions(
-      user.id,
-      refreshToken,
-    );
-
-    return {
-      message: `Revoked ${revokedCount} session${revokedCount !== 1 ? 's' : ''}`,
-      revokedCount,
     };
   }
 }

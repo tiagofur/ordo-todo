@@ -12,7 +12,10 @@ import { TokenBlacklistService } from '../token-blacklist.service';
 describe('JwtStrategy (ODD 024: OAuth first-party en /api/v1)', () => {
   let strategy: JwtStrategy;
   let authService: { validateUser: jest.Mock; validateUserById: jest.Mock };
-  let tokenBlacklistService: { isBlacklisted: jest.Mock };
+  let tokenBlacklistService: {
+    isBlacklisted: jest.Mock;
+    isUserTokenRevoked: jest.Mock;
+  };
 
   const reqWithBearer = (raw: string) => ({
     get: (header: string) =>
@@ -27,6 +30,7 @@ describe('JwtStrategy (ODD 024: OAuth first-party en /api/v1)', () => {
     };
     tokenBlacklistService = {
       isBlacklisted: jest.fn().mockResolvedValue(false),
+      isUserTokenRevoked: jest.fn().mockResolvedValue(false),
     };
 
     const module = await Test.createTestingModule({
@@ -125,5 +129,37 @@ describe('JwtStrategy (ODD 024: OAuth first-party en /api/v1)', () => {
         sub: 'u1',
       }),
     ).rejects.toThrow('Invalid token type');
+  });
+
+  it('access token emitido antes del epoch de revocación del usuario es rechazado', async () => {
+    tokenBlacklistService.isUserTokenRevoked.mockResolvedValueOnce(true);
+
+    await expect(
+      strategy.validate(reqWithBearer('tok'), {
+        tokenType: 'access',
+        sub: 'u1',
+        email: 'a@b.c',
+        iat: 1700000000,
+      }),
+    ).rejects.toThrow('Token has been revoked');
+    expect(tokenBlacklistService.isUserTokenRevoked).toHaveBeenCalledWith(
+      'u1',
+      1700000000,
+    );
+    expect(authService.validateUser).not.toHaveBeenCalled();
+  });
+
+  it('oauth_access emitido antes del epoch de revocación del usuario también es rechazado', async () => {
+    tokenBlacklistService.isUserTokenRevoked.mockResolvedValueOnce(true);
+
+    await expect(
+      strategy.validate(reqWithBearer('tok'), {
+        tokenType: 'oauth_access',
+        sub: 'u9',
+        api: 'full',
+        iat: 1700000000,
+      }),
+    ).rejects.toThrow('Token has been revoked');
+    expect(authService.validateUserById).not.toHaveBeenCalled();
   });
 });
