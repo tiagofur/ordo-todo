@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import * as crypto from 'crypto';
 import { TokenBlacklistService } from './token-blacklist.service';
 import { RedisService } from '../cache/redis.service';
@@ -24,7 +25,7 @@ export interface SessionInfo {
 /**
  * Internal session storage structure
  */
-interface StoredSession {
+export interface StoredSession {
   id: string;
   userId: string;
   deviceName: string;
@@ -40,17 +41,28 @@ interface StoredSession {
   isRevoked: boolean;
 }
 
+type SerializedStoredSession = Omit<
+  StoredSession,
+  'lastActive' | 'createdAt' | 'expiresAt'
+> & {
+  lastActive: Date | string;
+  createdAt: Date | string;
+  expiresAt: Date | string;
+};
+
 /**
  * Sessions Service
  *
  * Manages user sessions across multiple devices.
  * Allows users to view and revoke sessions for enhanced security.
  *
- * Storage: Redis write-through con espejo en memoria (mismo patrón que
- * TokenBlacklistService). Antes era solo un Map en memoria sin callers:
- * `GET /sessions` siempre [] y revocar no hacía nada. Ahora login/refresh
- * registran sesión, refresh() la valida y revokeSession la mata de verdad.
- * El espejo en memoria cubre un outage de Redis en la instancia local.
+ * Storage: Redis-first write-through con espejo local acotado y merge
+ * monotónico de revocación (`isRevoked` nunca pasa de `true` a `false`).
+ * - Con Redis activo, las lecturas consultan Redis primero para que una
+ *   revocación en otra réplica tenga efecto inmediato y nunca sea pisada
+ *   por una copia local obsoleta.
+ * - Con Redis deshabilitado o durante un outage, el espejo local responde
+ *   y retiene tombstones de revocación hasta `expiresAt`.
  *
  * @see {@link https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/06-Session_Management_Testing | OWASP Session Management}
  */
@@ -59,12 +71,14 @@ export class SessionsService {
   private readonly logger = new Logger(SessionsService.name);
 
   private readonly sessions: Map<string, StoredSession> = new Map();
+  private readonly tokenIndex: Map<string, string> = new Map();
   private readonly userSessions: Map<string, Set<string>> = new Map();
 
   private readonly SESSION_PREFIX = 'session:';
   private readonly TOKEN_INDEX_PREFIX = 'session_token:';
   private readonly USER_INDEX_PREFIX = 'user_sessions:';
-  private readonly INDEX_TTL_SECONDS = 8 * 24 * 3600;
+  private readonly INDEX_TTL_BUFFER_SECONDS = 24 * 3600;
+  private readonly MAX_LOCAL_SESSIONS = 10_000;
 
   constructor(
     private readonly configService: ConfigService,
@@ -156,37 +170,66 @@ export class SessionsService {
   }
 
   /**
-   * Get session by ID
+   * Get session by ID.
+   * Redis-first when enabled, with monotonic revocation merge so neither
+   * cross-instance revocations nor local revocations made during an outage
+   * can be overwritten or lost.
    */
   async getSession(sessionId: string): Promise<StoredSession | null> {
     const local = this.sessions.get(sessionId);
-    if (local) return local;
 
-    const raw = await this.redisService.get<StoredSession>(
-      `${this.SESSION_PREFIX}${sessionId}`,
-    );
-    return raw ? this.hydrate(raw) : null;
+    // Monotonic tombstone: once revoked locally, never resurrect from Redis.
+    if (local?.isRevoked) {
+      return { ...local };
+    }
+
+    if (this.redisService.isEnabled()) {
+      const raw = await this.redisService.get<SerializedStoredSession>(
+        `${this.SESSION_PREFIX}${sessionId}`,
+      );
+      if (raw) {
+        const hydrated = this.hydrate(raw);
+        const merged: StoredSession = {
+          ...hydrated,
+          isRevoked: hydrated.isRevoked || Boolean(local?.isRevoked),
+        };
+        this.storeLocal(merged);
+        return { ...merged };
+      }
+    }
+
+    return local ? { ...local } : null;
   }
 
   /**
    * Find the session a refresh token belongs to (for rotation metadata).
+   * Redis-first when enabled; falls back to O(1) local tokenIndex mirror.
    */
   async getSessionByRefreshToken(
     refreshToken: string,
   ): Promise<StoredSession | null> {
     const tokenHash = this.hashToken(refreshToken);
+    const localId = this.tokenIndex.get(tokenHash);
+    const local = localId ? this.sessions.get(localId) : undefined;
 
-    for (const session of this.sessions.values()) {
-      if (session.refreshTokenHash === tokenHash) {
-        return session;
+    if (local?.isRevoked) {
+      return { ...local };
+    }
+
+    if (this.redisService.isEnabled()) {
+      const remoteSessionId = await this.redisService.get<string>(
+        `${this.TOKEN_INDEX_PREFIX}${tokenHash}`,
+      );
+      if (remoteSessionId) {
+        return this.getSession(remoteSessionId);
       }
     }
 
-    const sessionId = await this.redisService.get<string>(
-      `${this.TOKEN_INDEX_PREFIX}${tokenHash}`,
-    );
-    if (!sessionId) return null;
-    return this.getSession(sessionId);
+    if (localId) {
+      return this.getSession(localId);
+    }
+
+    return null;
   }
 
   /**
@@ -194,11 +237,14 @@ export class SessionsService {
    */
   async updateSessionActivity(refreshToken: string): Promise<void> {
     const session = await this.getSessionByRefreshToken(refreshToken);
-    if (!session || session.isRevoked) return;
+    if (!session || session.isRevoked || this.isExpired(session)) return;
 
-    session.lastActive = new Date();
-    this.storeLocal(session);
-    await this.persist(session);
+    const updated: StoredSession = {
+      ...session,
+      lastActive: new Date(),
+    };
+    this.storeLocal(updated);
+    await this.persist(updated);
   }
 
   /**
@@ -211,9 +257,12 @@ export class SessionsService {
       throw new NotFoundException('Session not found');
     }
 
-    session.isRevoked = true;
-    this.storeLocal(session);
-    await this.persist(session);
+    const revoked: StoredSession = {
+      ...session,
+      isRevoked: true,
+    };
+    this.storeLocal(revoked);
+    await this.persist(revoked);
 
     this.logger.log(`Session ${sessionId} revoked by user ${userId}`);
   }
@@ -233,9 +282,9 @@ export class SessionsService {
       if (session.isRevoked || session.refreshTokenHash === currentTokenHash) {
         continue;
       }
-      session.isRevoked = true;
-      this.storeLocal(session);
-      await this.persist(session);
+      const revoked: StoredSession = { ...session, isRevoked: true };
+      this.storeLocal(revoked);
+      await this.persist(revoked);
       revokedCount++;
     }
 
@@ -253,9 +302,9 @@ export class SessionsService {
 
     for (const session of loaded) {
       if (session.isRevoked) continue;
-      session.isRevoked = true;
-      this.storeLocal(session);
-      await this.persist(session);
+      const revoked: StoredSession = { ...session, isRevoked: true };
+      this.storeLocal(revoked);
+      await this.persist(revoked);
       revokedCount++;
     }
 
@@ -292,35 +341,29 @@ export class SessionsService {
   async hasAnySession(userId: string): Promise<boolean> {
     const local = this.userSessions.get(userId);
     if (local && local.size > 0) return true;
-    const remote = await this.redisService.sMembers(
-      `${this.USER_INDEX_PREFIX}${userId}`,
-    );
-    return remote.length > 0;
+    if (!this.redisService.isEnabled()) return false;
+    return this.redisService.exists(`${this.USER_INDEX_PREFIX}${userId}`);
   }
 
   /**
-   * Clean up expired and revoked sessions from the local mirror.
-   * Redis expira solo por TTL; esto mantiene el espejo acotado.
+   * Clean up expired sessions from the local mirror.
+   * Only evicts sessions past `expiresAt` — revoked-but-unexpired sessions
+   * must remain as tombstones until their JWT expires so `hasAnySession()`
+   * and outage revocation invariants hold.
    */
+  @Cron(CronExpression.EVERY_HOUR)
   async cleanupExpiredSessions(): Promise<number> {
     let cleanedCount = 0;
 
     for (const [sessionId, session] of this.sessions.entries()) {
-      if (session.isRevoked || this.isExpired(session)) {
-        this.sessions.delete(sessionId);
-        const userSessionIds = this.userSessions.get(session.userId);
-        if (userSessionIds) {
-          userSessionIds.delete(sessionId);
-          if (userSessionIds.size === 0) {
-            this.userSessions.delete(session.userId);
-          }
-        }
+      if (this.isExpired(session)) {
+        this.deleteLocal(sessionId, session);
         cleanedCount++;
       }
     }
 
     if (cleanedCount > 0) {
-      this.logger.log(`Cleaned up ${cleanedCount} expired/revoked sessions`);
+      this.logger.log(`Cleaned up ${cleanedCount} expired sessions`);
     }
 
     return cleanedCount;
@@ -331,55 +374,126 @@ export class SessionsService {
   // ---------------------------------------------------------------------------
 
   private storeLocal(session: StoredSession): void {
-    this.sessions.set(session.id, session);
-    if (!this.userSessions.has(session.userId)) {
-      this.userSessions.set(session.userId, new Set());
+    const copy: StoredSession = { ...session };
+    this.sessions.set(copy.id, copy);
+    this.tokenIndex.set(copy.refreshTokenHash, copy.id);
+    if (!this.userSessions.has(copy.userId)) {
+      this.userSessions.set(copy.userId, new Set());
     }
-    this.userSessions.get(session.userId)!.add(session.id);
+    this.userSessions.get(copy.userId)!.add(copy.id);
+
+    if (this.sessions.size > this.MAX_LOCAL_SESSIONS) {
+      this.evictLocalOverflow();
+    }
+  }
+
+  private deleteLocal(sessionId: string, session: StoredSession): void {
+    this.sessions.delete(sessionId);
+    if (this.tokenIndex.get(session.refreshTokenHash) === sessionId) {
+      this.tokenIndex.delete(session.refreshTokenHash);
+    }
+    const userSessionIds = this.userSessions.get(session.userId);
+    if (userSessionIds) {
+      userSessionIds.delete(sessionId);
+      if (userSessionIds.size === 0) {
+        this.userSessions.delete(session.userId);
+      }
+    }
+  }
+
+  private evictLocalOverflow(): void {
+    // First evict expired entries
+    for (const [sessionId, session] of this.sessions.entries()) {
+      if (this.isExpired(session)) {
+        this.deleteLocal(sessionId, session);
+      }
+    }
+    // If still over cap, evict oldest non-revoked entries (preserve active tombstones)
+    if (this.sessions.size > this.MAX_LOCAL_SESSIONS) {
+      for (const [sessionId, session] of this.sessions.entries()) {
+        if (this.sessions.size <= this.MAX_LOCAL_SESSIONS) break;
+        if (!session.isRevoked) {
+          this.deleteLocal(sessionId, session);
+        }
+      }
+    }
   }
 
   private async persist(session: StoredSession): Promise<void> {
+    if (!this.redisService.isEnabled()) return;
+
     const ttl = Math.max(
       1,
       Math.floor((session.expiresAt.getTime() - Date.now()) / 1000),
     );
-    await this.redisService.set(
-      `${this.SESSION_PREFIX}${session.id}`,
-      session,
-      ttl,
-    );
-    await this.redisService.set(
-      `${this.TOKEN_INDEX_PREFIX}${session.refreshTokenHash}`,
-      session.id,
-      ttl,
-    );
-    await this.redisService.sAdd(
-      `${this.USER_INDEX_PREFIX}${session.userId}`,
-      session.id,
-      this.INDEX_TTL_SECONDS,
-    );
+    const indexTtl = ttl + this.INDEX_TTL_BUFFER_SECONDS;
+
+    await Promise.all([
+      this.redisService.set(
+        `${this.SESSION_PREFIX}${session.id}`,
+        session,
+        ttl,
+      ),
+      this.redisService.set(
+        `${this.TOKEN_INDEX_PREFIX}${session.refreshTokenHash}`,
+        session.id,
+        ttl,
+      ),
+      this.redisService.sAdd(
+        `${this.USER_INDEX_PREFIX}${session.userId}`,
+        session.id,
+        indexTtl,
+      ),
+    ]);
   }
 
   private async loadUserSessions(userId: string): Promise<StoredSession[]> {
     const ids = new Set<string>(this.userSessions.get(userId) ?? []);
+    const remoteSet = new Set<string>();
 
-    const remoteIds = await this.redisService.sMembers(
-      `${this.USER_INDEX_PREFIX}${userId}`,
+    if (this.redisService.isEnabled()) {
+      const remoteIds = await this.redisService.sMembers(
+        `${this.USER_INDEX_PREFIX}${userId}`,
+      );
+      for (const id of remoteIds) {
+        ids.add(id);
+        remoteSet.add(id);
+      }
+    }
+
+    const entries = await Promise.all(
+      [...ids].map(async (id) => ({
+        id,
+        session: await this.getSession(id),
+      })),
     );
-    for (const id of remoteIds) ids.add(id);
 
     const result: StoredSession[] = [];
-    for (const id of ids) {
-      const session = await this.getSession(id);
+    const staleRemoteIds: string[] = [];
+
+    for (const { id, session } of entries) {
       if (session) {
         this.storeLocal(session);
         result.push(session);
+      } else if (remoteSet.has(id)) {
+        staleRemoteIds.push(id);
       }
     }
+
+    // Prune expired/missing session IDs from the Redis user index so the set
+    // never grows unboundedly over time.
+    if (staleRemoteIds.length > 0 && this.redisService.isEnabled()) {
+      await Promise.all(
+        staleRemoteIds.map((id) =>
+          this.redisService.sRem(`${this.USER_INDEX_PREFIX}${userId}`, id),
+        ),
+      );
+    }
+
     return result;
   }
 
-  private hydrate(raw: StoredSession): StoredSession {
+  private hydrate(raw: SerializedStoredSession): StoredSession {
     return {
       ...raw,
       lastActive: new Date(raw.lastActive),
