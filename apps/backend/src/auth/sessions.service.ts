@@ -1,8 +1,10 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import * as crypto from 'crypto';
 import { TokenBlacklistService } from './token-blacklist.service';
+import { RedisService } from '../cache/redis.service';
 
 /**
  * Session information for display to users
@@ -23,7 +25,7 @@ export interface SessionInfo {
 /**
  * Internal session storage structure
  */
-interface StoredSession {
+export interface StoredSession {
   id: string;
   userId: string;
   deviceName: string;
@@ -39,11 +41,28 @@ interface StoredSession {
   isRevoked: boolean;
 }
 
+type SerializedStoredSession = Omit<
+  StoredSession,
+  'lastActive' | 'createdAt' | 'expiresAt'
+> & {
+  lastActive: Date | string;
+  createdAt: Date | string;
+  expiresAt: Date | string;
+};
+
 /**
  * Sessions Service
  *
  * Manages user sessions across multiple devices.
  * Allows users to view and revoke sessions for enhanced security.
+ *
+ * Storage: Redis-first write-through con espejo local acotado y merge
+ * monotónico de revocación (`isRevoked` nunca pasa de `true` a `false`).
+ * - Con Redis activo, las lecturas consultan Redis primero para que una
+ *   revocación en otra réplica tenga efecto inmediato y nunca sea pisada
+ *   por una copia local obsoleta.
+ * - Con Redis deshabilitado o durante un outage, el espejo local responde
+ *   y retiene tombstones de revocación hasta `expiresAt`.
  *
  * @see {@link https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/06-Session_Management_Testing | OWASP Session Management}
  */
@@ -51,16 +70,21 @@ interface StoredSession {
 export class SessionsService {
   private readonly logger = new Logger(SessionsService.name);
 
-  // In-memory session storage (TODO: Move to Redis or database for production)
   private readonly sessions: Map<string, StoredSession> = new Map();
-
-  // Index for fast lookup by userId
+  private readonly tokenIndex: Map<string, string> = new Map();
   private readonly userSessions: Map<string, Set<string>> = new Map();
+
+  private readonly SESSION_PREFIX = 'session:';
+  private readonly TOKEN_INDEX_PREFIX = 'session_token:';
+  private readonly USER_INDEX_PREFIX = 'user_sessions:';
+  private readonly INDEX_TTL_BUFFER_SECONDS = 24 * 3600;
+  private readonly MAX_LOCAL_SESSIONS = 10_000;
 
   constructor(
     private readonly configService: ConfigService,
     private readonly jwtService: JwtService,
     private readonly tokenBlacklistService: TokenBlacklistService,
+    private readonly redisService: RedisService,
   ) {}
 
   /**
@@ -97,14 +121,8 @@ export class SessionsService {
       isRevoked: false,
     };
 
-    // Store session
-    this.sessions.set(sessionId, session);
-
-    // Add to user index
-    if (!this.userSessions.has(params.userId)) {
-      this.userSessions.set(params.userId, new Set());
-    }
-    this.userSessions.get(params.userId)!.add(sessionId);
+    this.storeLocal(session);
+    await this.persist(session);
 
     this.logger.log(
       `Session created: ${sessionId} for user ${params.userId} on ${params.deviceInfo.deviceName}`,
@@ -120,22 +138,15 @@ export class SessionsService {
     userId: string,
     currentRefreshToken?: string,
   ): Promise<SessionInfo[]> {
-    const sessionIds = this.userSessions.get(userId);
-
-    if (!sessionIds || sessionIds.size === 0) {
-      return [];
-    }
-
     const currentTokenHash = currentRefreshToken
       ? this.hashToken(currentRefreshToken)
       : null;
 
+    const loaded = await this.loadUserSessions(userId);
     const sessions: SessionInfo[] = [];
 
-    for (const sessionId of sessionIds) {
-      const session = this.sessions.get(sessionId);
-
-      if (!session || session.isRevoked || this.isExpired(session)) {
+    for (const session of loaded) {
+      if (session.isRevoked || this.isExpired(session)) {
         continue;
       }
 
@@ -153,49 +164,105 @@ export class SessionsService {
       });
     }
 
-    // Sort by lastActive (most recent first)
     sessions.sort((a, b) => b.lastActive.getTime() - a.lastActive.getTime());
 
     return sessions;
   }
 
   /**
-   * Get session by ID
+   * Get session by ID.
+   * Redis-first when enabled, with monotonic revocation merge so neither
+   * cross-instance revocations nor local revocations made during an outage
+   * can be overwritten or lost.
    */
   async getSession(sessionId: string): Promise<StoredSession | null> {
-    return this.sessions.get(sessionId) || null;
+    const local = this.sessions.get(sessionId);
+
+    // Monotonic tombstone: once revoked locally, never resurrect from Redis.
+    if (local?.isRevoked) {
+      return { ...local };
+    }
+
+    if (this.redisService.isEnabled()) {
+      const raw = await this.redisService.get<SerializedStoredSession>(
+        `${this.SESSION_PREFIX}${sessionId}`,
+      );
+      if (raw) {
+        const hydrated = this.hydrate(raw);
+        const merged: StoredSession = {
+          ...hydrated,
+          isRevoked: hydrated.isRevoked || Boolean(local?.isRevoked),
+        };
+        this.storeLocal(merged);
+        return { ...merged };
+      }
+    }
+
+    return local ? { ...local } : null;
+  }
+
+  /**
+   * Find the session a refresh token belongs to (for rotation metadata).
+   * Redis-first when enabled; falls back to O(1) local tokenIndex mirror.
+   */
+  async getSessionByRefreshToken(
+    refreshToken: string,
+  ): Promise<StoredSession | null> {
+    const tokenHash = this.hashToken(refreshToken);
+    const localId = this.tokenIndex.get(tokenHash);
+    const local = localId ? this.sessions.get(localId) : undefined;
+
+    if (local?.isRevoked) {
+      return { ...local };
+    }
+
+    if (this.redisService.isEnabled()) {
+      const remoteSessionId = await this.redisService.get<string>(
+        `${this.TOKEN_INDEX_PREFIX}${tokenHash}`,
+      );
+      if (remoteSessionId) {
+        return this.getSession(remoteSessionId);
+      }
+    }
+
+    if (localId) {
+      return this.getSession(localId);
+    }
+
+    return null;
   }
 
   /**
    * Update session's last active timestamp
    */
   async updateSessionActivity(refreshToken: string): Promise<void> {
-    const tokenHash = this.hashToken(refreshToken);
+    const session = await this.getSessionByRefreshToken(refreshToken);
+    if (!session || session.isRevoked || this.isExpired(session)) return;
 
-    for (const session of this.sessions.values()) {
-      if (session.refreshTokenHash === tokenHash && !session.isRevoked) {
-        session.lastActive = new Date();
-        this.logger.debug(`Session ${session.id} activity updated`);
-        return;
-      }
-    }
+    const updated: StoredSession = {
+      ...session,
+      lastActive: new Date(),
+    };
+    this.storeLocal(updated);
+    await this.persist(updated);
   }
 
   /**
    * Revoke a specific session
    */
   async revokeSession(userId: string, sessionId: string): Promise<void> {
-    const session = this.sessions.get(sessionId);
+    const session = await this.getSession(sessionId);
 
-    if (!session) {
+    if (!session || session.userId !== userId) {
       throw new NotFoundException('Session not found');
     }
 
-    if (session.userId !== userId) {
-      throw new NotFoundException('Session not found');
-    }
-
-    session.isRevoked = true;
+    const revoked: StoredSession = {
+      ...session,
+      isRevoked: true,
+    };
+    this.storeLocal(revoked);
+    await this.persist(revoked);
 
     this.logger.log(`Session ${sessionId} revoked by user ${userId}`);
   }
@@ -207,33 +274,21 @@ export class SessionsService {
     userId: string,
     currentRefreshToken: string,
   ): Promise<number> {
-    const sessionIds = this.userSessions.get(userId);
-
-    if (!sessionIds || sessionIds.size === 0) {
-      return 0;
-    }
-
     const currentTokenHash = this.hashToken(currentRefreshToken);
+    const loaded = await this.loadUserSessions(userId);
     let revokedCount = 0;
 
-    for (const sessionId of sessionIds) {
-      const session = this.sessions.get(sessionId);
-
-      if (!session || session.isRevoked) {
+    for (const session of loaded) {
+      if (session.isRevoked || session.refreshTokenHash === currentTokenHash) {
         continue;
       }
-
-      // Skip current session
-      if (session.refreshTokenHash === currentTokenHash) {
-        continue;
-      }
-
-      session.isRevoked = true;
+      const revoked: StoredSession = { ...session, isRevoked: true };
+      this.storeLocal(revoked);
+      await this.persist(revoked);
       revokedCount++;
     }
 
     this.logger.log(`${revokedCount} sessions revoked for user ${userId}`);
-
     return revokedCount;
   }
 
@@ -242,114 +297,219 @@ export class SessionsService {
    * Used when password is changed or account is compromised
    */
   async revokeAllSessions(userId: string): Promise<number> {
-    const sessionIds = this.userSessions.get(userId);
-
-    if (!sessionIds || sessionIds.size === 0) {
-      return 0;
-    }
-
+    const loaded = await this.loadUserSessions(userId);
     let revokedCount = 0;
 
-    for (const sessionId of sessionIds) {
-      const session = this.sessions.get(sessionId);
-
-      if (!session || session.isRevoked) {
-        continue;
-      }
-
-      session.isRevoked = true;
+    for (const session of loaded) {
+      if (session.isRevoked) continue;
+      const revoked: StoredSession = { ...session, isRevoked: true };
+      this.storeLocal(revoked);
+      await this.persist(revoked);
       revokedCount++;
     }
 
     this.logger.log(`All ${revokedCount} sessions revoked for user ${userId}`);
-
     return revokedCount;
   }
 
   /**
-   * Check if a refresh token belongs to a valid session
+   * Check if a refresh token belongs to a valid (non-revoked, live) session.
+   * Devuelve false también si no hay registro: refresh() solo exige sesión
+   * cuando el usuario ya tiene sesiones registradas (migración gradual de
+   * tokens legacy).
    */
   async isValidSession(refreshToken: string): Promise<boolean> {
-    const tokenHash = this.hashToken(refreshToken);
-
-    for (const session of this.sessions.values()) {
-      if (session.refreshTokenHash === tokenHash) {
-        return !session.isRevoked && !this.isExpired(session);
-      }
-    }
-
-    return false;
+    const session = await this.getSessionByRefreshToken(refreshToken);
+    if (!session) return false;
+    return !session.isRevoked && !this.isExpired(session);
   }
 
   /**
    * Get session count for a user
    */
   async getSessionCount(userId: string): Promise<number> {
-    const sessionIds = this.userSessions.get(userId);
-
-    if (!sessionIds) {
-      return 0;
-    }
-
-    let count = 0;
-    for (const sessionId of sessionIds) {
-      const session = this.sessions.get(sessionId);
-      if (session && !session.isRevoked && !this.isExpired(session)) {
-        count++;
-      }
-    }
-
-    return count;
+    const loaded = await this.loadUserSessions(userId);
+    return loaded.filter((s) => !s.isRevoked && !this.isExpired(s)).length;
   }
 
   /**
-   * Clean up expired and revoked sessions
-   * Should be called periodically by a scheduler
+   * ¿El usuario tiene ALGÚN registro de sesión (aunque esté revocado)?
+   * refresh() usa esto para decidir si exige sesión válida: si solo se
+   * contaran las activas, revocar la única sesión desactivaría el check
+   * y el refresh revocado volvería a pasar.
    */
+  async hasAnySession(userId: string): Promise<boolean> {
+    const local = this.userSessions.get(userId);
+    if (local && local.size > 0) return true;
+    if (!this.redisService.isEnabled()) return false;
+    return this.redisService.exists(`${this.USER_INDEX_PREFIX}${userId}`);
+  }
+
+  /**
+   * Clean up expired sessions from the local mirror.
+   * Only evicts sessions past `expiresAt` — revoked-but-unexpired sessions
+   * must remain as tombstones until their JWT expires so `hasAnySession()`
+   * and outage revocation invariants hold.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
   async cleanupExpiredSessions(): Promise<number> {
     let cleanedCount = 0;
-    const now = new Date();
 
     for (const [sessionId, session] of this.sessions.entries()) {
-      if (session.isRevoked || this.isExpired(session)) {
-        this.sessions.delete(sessionId);
-
-        const userSessionIds = this.userSessions.get(session.userId);
-        if (userSessionIds) {
-          userSessionIds.delete(sessionId);
-          if (userSessionIds.size === 0) {
-            this.userSessions.delete(session.userId);
-          }
-        }
-
+      if (this.isExpired(session)) {
+        this.deleteLocal(sessionId, session);
         cleanedCount++;
       }
     }
 
     if (cleanedCount > 0) {
-      this.logger.log(`Cleaned up ${cleanedCount} expired/revoked sessions`);
+      this.logger.log(`Cleaned up ${cleanedCount} expired sessions`);
     }
 
     return cleanedCount;
   }
 
-  /**
-   * Hash a token for secure storage
-   */
+  // ---------------------------------------------------------------------------
+  // Storage helpers
+  // ---------------------------------------------------------------------------
+
+  private storeLocal(session: StoredSession): void {
+    const copy: StoredSession = { ...session };
+    this.sessions.set(copy.id, copy);
+    this.tokenIndex.set(copy.refreshTokenHash, copy.id);
+    if (!this.userSessions.has(copy.userId)) {
+      this.userSessions.set(copy.userId, new Set());
+    }
+    this.userSessions.get(copy.userId)!.add(copy.id);
+
+    if (this.sessions.size > this.MAX_LOCAL_SESSIONS) {
+      this.evictLocalOverflow();
+    }
+  }
+
+  private deleteLocal(sessionId: string, session: StoredSession): void {
+    this.sessions.delete(sessionId);
+    if (this.tokenIndex.get(session.refreshTokenHash) === sessionId) {
+      this.tokenIndex.delete(session.refreshTokenHash);
+    }
+    const userSessionIds = this.userSessions.get(session.userId);
+    if (userSessionIds) {
+      userSessionIds.delete(sessionId);
+      if (userSessionIds.size === 0) {
+        this.userSessions.delete(session.userId);
+      }
+    }
+  }
+
+  private evictLocalOverflow(): void {
+    // First evict expired entries
+    for (const [sessionId, session] of this.sessions.entries()) {
+      if (this.isExpired(session)) {
+        this.deleteLocal(sessionId, session);
+      }
+    }
+    // If still over cap, evict oldest non-revoked entries (preserve active tombstones)
+    if (this.sessions.size > this.MAX_LOCAL_SESSIONS) {
+      for (const [sessionId, session] of this.sessions.entries()) {
+        if (this.sessions.size <= this.MAX_LOCAL_SESSIONS) break;
+        if (!session.isRevoked) {
+          this.deleteLocal(sessionId, session);
+        }
+      }
+    }
+  }
+
+  private async persist(session: StoredSession): Promise<void> {
+    if (!this.redisService.isEnabled()) return;
+
+    const ttl = Math.max(
+      1,
+      Math.floor((session.expiresAt.getTime() - Date.now()) / 1000),
+    );
+    const indexTtl = ttl + this.INDEX_TTL_BUFFER_SECONDS;
+
+    await Promise.all([
+      this.redisService.set(
+        `${this.SESSION_PREFIX}${session.id}`,
+        session,
+        ttl,
+      ),
+      this.redisService.set(
+        `${this.TOKEN_INDEX_PREFIX}${session.refreshTokenHash}`,
+        session.id,
+        ttl,
+      ),
+      this.redisService.sAdd(
+        `${this.USER_INDEX_PREFIX}${session.userId}`,
+        session.id,
+        indexTtl,
+      ),
+    ]);
+  }
+
+  private async loadUserSessions(userId: string): Promise<StoredSession[]> {
+    const ids = new Set<string>(this.userSessions.get(userId) ?? []);
+    const remoteSet = new Set<string>();
+
+    if (this.redisService.isEnabled()) {
+      const remoteIds = await this.redisService.sMembers(
+        `${this.USER_INDEX_PREFIX}${userId}`,
+      );
+      for (const id of remoteIds) {
+        ids.add(id);
+        remoteSet.add(id);
+      }
+    }
+
+    const entries = await Promise.all(
+      [...ids].map(async (id) => ({
+        id,
+        session: await this.getSession(id),
+      })),
+    );
+
+    const result: StoredSession[] = [];
+    const staleRemoteIds: string[] = [];
+
+    for (const { id, session } of entries) {
+      if (session) {
+        this.storeLocal(session);
+        result.push(session);
+      } else if (remoteSet.has(id)) {
+        staleRemoteIds.push(id);
+      }
+    }
+
+    // Prune expired/missing session IDs from the Redis user index so the set
+    // never grows unboundedly over time.
+    if (staleRemoteIds.length > 0 && this.redisService.isEnabled()) {
+      await Promise.all(
+        staleRemoteIds.map((id) =>
+          this.redisService.sRem(`${this.USER_INDEX_PREFIX}${userId}`, id),
+        ),
+      );
+    }
+
+    return result;
+  }
+
+  private hydrate(raw: SerializedStoredSession): StoredSession {
+    return {
+      ...raw,
+      lastActive: new Date(raw.lastActive),
+      createdAt: new Date(raw.createdAt),
+      expiresAt: new Date(raw.expiresAt),
+    };
+  }
+
   private hashToken(token: string): string {
     return crypto.createHash('sha256').update(token).digest('hex');
   }
 
-  /**
-   * Check if a session is expired
-   */
   private isExpired(session: StoredSession): boolean {
     return new Date() > session.expiresAt;
   }
 
-  /**
-   * Calculate session expiry date based on refresh token expiry
-   */
   private calculateExpiryDate(): Date {
     const refreshExpiry =
       this.configService.get<string>('JWT_REFRESH_EXPIRATION') || '7d';
@@ -361,9 +521,6 @@ export class SessionsService {
     return expiryDate;
   }
 
-  /**
-   * Mask IP address for privacy (show only first two octets)
-   */
   private maskIp(ip: string): string {
     if (ip === 'unknown') return ip;
 
@@ -372,7 +529,6 @@ export class SessionsService {
       return `${parts[0]}.${parts[1]}.*.*`;
     }
 
-    // IPv6 or other format
     return ip.substring(0, Math.min(ip.length, 10)) + '...';
   }
 }
