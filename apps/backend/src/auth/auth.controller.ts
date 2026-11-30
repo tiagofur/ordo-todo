@@ -40,6 +40,7 @@ import {
 } from './guards/oauth-platform.guard';
 import { OAuthCallbackExceptionFilter } from './filters/oauth-callback-exception.filter';
 import { SessionsService } from './sessions.service';
+import * as crypto from 'crypto';
 
 const ACCESS_COOKIE_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 1 day
 const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -490,7 +491,7 @@ export class AuthController {
 
     // Native shells (desktop/mobile) round-trip `platform` through the
     // provider's `state` and expect the ordo:// deep link redirect.
-    const state: string | undefined = req.query.state;
+    const state: string | undefined = this.consumeOAuthState(req, res);
     const isNative = state === 'desktop' || state === 'mobile';
 
     if (isNative) {
@@ -523,7 +524,7 @@ export class AuthController {
     // (connector approve via social login), else the dashboard.
     return res.redirect(
       this.socialCallbackTarget(
-        req.query.state,
+        state,
         this.configService.get<string>('GOOGLE_CALLBACK_URL') ?? '',
       ),
     );
@@ -564,7 +565,7 @@ export class AuthController {
 
     // Native shells (desktop/mobile) round-trip `platform` through the
     // provider's `state` and expect the ordo:// deep link redirect.
-    const state: string | undefined = req.query.state;
+    const state: string | undefined = this.consumeOAuthState(req, res);
     const isNative = state === 'desktop' || state === 'mobile';
 
     if (isNative) {
@@ -597,7 +598,7 @@ export class AuthController {
     // (connector approve via social login), else the dashboard.
     return res.redirect(
       this.socialCallbackTarget(
-        req.query.state,
+        state,
         this.configService.get<string>('GITHUB_CALLBACK_URL') ?? '',
       ),
     );
@@ -674,6 +675,36 @@ export class AuthController {
    * is attacker-forgeable (no store verification), so anything unexpected
    * falls back to the dashboard. Never redirects a raw state value.
    */
+  /**
+   * Verifica el nonce del state OAuth contra la cookie httpOnly sembrada
+   * al iniciar el flujo (double-submit) y devuelve el payload sin nonce
+   * ('desktop' | 'mobile' | 'web:<b64>' | undefined). Sin match: 401 —
+   * cierra el login CSRF (code+state del atacante sin cookie de la víctima).
+   */
+  private consumeOAuthState(req: any, res: Response): string | undefined {
+    const raw = req.query?.state;
+    const cookieNonce = req.cookies?.['oauth_state_nonce'];
+    res.clearCookie('oauth_state_nonce', { path: '/' });
+
+    if (typeof raw !== 'string') {
+      throw new UnauthorizedException('Invalid OAuth state');
+    }
+    const idx = raw.lastIndexOf('.');
+    const payload = idx >= 0 ? raw.slice(0, idx) : undefined;
+    const nonce = idx >= 0 ? raw.slice(idx + 1) : undefined;
+
+    if (
+      !nonce ||
+      typeof cookieNonce !== 'string' ||
+      nonce.length !== cookieNonce.length ||
+      !crypto.timingSafeEqual(Buffer.from(nonce), Buffer.from(cookieNonce))
+    ) {
+      throw new UnauthorizedException('Invalid OAuth state');
+    }
+
+    return payload === 'none' ? undefined : payload;
+  }
+
   private socialCallbackTarget(state: unknown, callbackUrl: string): string {
     const dashboard = `${process.env.FRONTEND_URL || 'http://localhost:3100'}/dashboard`;
     if (typeof state !== 'string' || !state.startsWith('web:')) {

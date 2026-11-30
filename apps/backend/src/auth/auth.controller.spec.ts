@@ -98,6 +98,59 @@ describe('AuthController', () => {
     authService = module.get(AuthService);
   });
 
+  describe('consumeOAuthState (login CSRF)', () => {
+    const res = { clearCookie: jest.fn() } as any;
+
+    it('accepts a matching nonce cookie and strips the nonce', () => {
+      const req = {
+        query: { state: 'desktop.nonce-123' },
+        cookies: { oauth_state_nonce: 'nonce-123' },
+      };
+      expect((controller as any).consumeOAuthState(req, res)).toBe('desktop');
+      expect(res.clearCookie).toHaveBeenCalledWith('oauth_state_nonce', {
+        path: '/',
+      });
+    });
+
+    it('maps the none payload to undefined (dashboard target)', () => {
+      const req = {
+        query: { state: 'none.nonce-123' },
+        cookies: { oauth_state_nonce: 'nonce-123' },
+      };
+      expect((controller as any).consumeOAuthState(req, res)).toBeUndefined();
+    });
+
+    it('rejects a forged state without the victim cookie', () => {
+      const req = {
+        query: { state: 'desktop.attacker-nonce' },
+        cookies: {},
+      };
+      expect(() => (controller as any).consumeOAuthState(req, res)).toThrow(
+        'Invalid OAuth state',
+      );
+    });
+
+    it('rejects a mismatched nonce', () => {
+      const req = {
+        query: { state: 'desktop.nonce-123' },
+        cookies: { oauth_state_nonce: 'other-nonce' },
+      };
+      expect(() => (controller as any).consumeOAuthState(req, res)).toThrow(
+        'Invalid OAuth state',
+      );
+    });
+
+    it('rejects a legacy state without nonce', () => {
+      const req = {
+        query: { state: 'desktop' },
+        cookies: { oauth_state_nonce: 'nonce-123' },
+      };
+      expect(() => (controller as any).consumeOAuthState(req, res)).toThrow(
+        'Invalid OAuth state',
+      );
+    });
+  });
+
   describe('POST /auth/register', () => {
     it('should register a new user with valid data', async () => {
       const registerDto = {
@@ -366,17 +419,20 @@ describe('AuthController', () => {
       refreshToken: 'refresh-123',
       user: { id: 'user-1' },
     };
+    const NONCE = 'nonce-123';
 
-    const callbackReq = (state?: unknown) =>
+    const callbackReq = (payload?: string) =>
       ({
         user: tokens,
-        query: state === undefined ? {} : { state },
+        query: { state: `${payload ?? 'none'}.${NONCE}` },
+        cookies: { oauth_state_nonce: NONCE },
       }) as any;
 
     const callbackRes = () =>
       ({
         redirect: jest.fn(),
         cookie: jest.fn(),
+        clearCookie: jest.fn(),
       }) as any;
 
     it('redirects to the deep link for state=desktop', async () => {
@@ -397,15 +453,29 @@ describe('AuthController', () => {
       expect(res.cookie).not.toHaveBeenCalled();
     });
 
-    it('sets cookies and redirects to web when state is missing or unknown', async () => {
-      for (const state of [undefined, 'web', 'evil', ['desktop']]) {
+    it('sets cookies and redirects to web when payload is none/web/unknown', async () => {
+      for (const payload of ['none', 'web', 'evil']) {
         const res = callbackRes();
-        await controller.googleAuthCallback(callbackReq(state), res);
+        await controller.googleAuthCallback(callbackReq(payload), res);
         expect(res.cookie).toHaveBeenCalledTimes(2);
         expect(res.redirect).toHaveBeenCalledWith(
           expect.stringContaining('/dashboard'),
         );
       }
+    });
+
+    it('rejects a forged state without the victim nonce cookie (login CSRF)', async () => {
+      const res = callbackRes();
+      const req = {
+        user: tokens,
+        query: { state: 'desktop.attacker-nonce' },
+        cookies: {},
+      } as any;
+      await expect(controller.googleAuthCallback(req, res)).rejects.toThrow(
+        'Invalid OAuth state',
+      );
+      expect(res.redirect).not.toHaveBeenCalled();
+      expect(res.cookie).not.toHaveBeenCalled();
     });
   });
 
@@ -415,11 +485,20 @@ describe('AuthController', () => {
       refreshToken: 'refresh-123',
       user: { id: 'user-1' },
     };
+    const NONCE = 'nonce-123';
 
     it('redirects to the deep link for state=mobile', async () => {
-      const res = { redirect: jest.fn(), cookie: jest.fn() } as any;
+      const res = {
+        redirect: jest.fn(),
+        cookie: jest.fn(),
+        clearCookie: jest.fn(),
+      } as any;
       await controller.githubAuthCallback(
-        { user: tokens, query: { state: 'mobile' } } as any,
+        {
+          user: tokens,
+          query: { state: `mobile.${NONCE}` },
+          cookies: { oauth_state_nonce: NONCE },
+        } as any,
         res,
       );
       expect(res.redirect).toHaveBeenCalledWith(
@@ -428,16 +507,43 @@ describe('AuthController', () => {
       expect(res.cookie).not.toHaveBeenCalled();
     });
 
-    it('sets cookies and redirects to web when state is missing', async () => {
-      const res = { redirect: jest.fn(), cookie: jest.fn() } as any;
+    it('sets cookies and redirects to web when payload is none', async () => {
+      const res = {
+        redirect: jest.fn(),
+        cookie: jest.fn(),
+        clearCookie: jest.fn(),
+      } as any;
       await controller.githubAuthCallback(
-        { user: tokens, query: {} } as any,
+        {
+          user: tokens,
+          query: { state: `none.${NONCE}` },
+          cookies: { oauth_state_nonce: NONCE },
+        } as any,
         res,
       );
       expect(res.cookie).toHaveBeenCalledTimes(2);
       expect(res.redirect).toHaveBeenCalledWith(
         expect.stringContaining('/dashboard'),
       );
+    });
+
+    it('rejects a forged state without the victim nonce cookie (login CSRF)', async () => {
+      const res = {
+        redirect: jest.fn(),
+        cookie: jest.fn(),
+        clearCookie: jest.fn(),
+      } as any;
+      await expect(
+        controller.githubAuthCallback(
+          {
+            user: tokens,
+            query: { state: 'mobile.attacker-nonce' },
+            cookies: {},
+          } as any,
+          res,
+        ),
+      ).rejects.toThrow('Invalid OAuth state');
+      expect(res.redirect).not.toHaveBeenCalled();
     });
   });
 });

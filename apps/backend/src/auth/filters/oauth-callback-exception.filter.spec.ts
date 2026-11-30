@@ -32,7 +32,12 @@ describe('OAuthCallbackExceptionFilter', () => {
       HttpStatus.FORBIDDEN,
     );
 
-    for (const state of ['desktop', 'mobile']) {
+    for (const state of [
+      'desktop',
+      'mobile',
+      'desktop.550e8400-e29b-41d4-a716-446655440000',
+      'mobile.550e8400-e29b-41d4-a716-446655440000',
+    ]) {
       redirect.mockClear();
       filter.catch(exception, createHost({ state }));
       expect(redirect).toHaveBeenCalledWith(
@@ -53,7 +58,14 @@ describe('OAuthCallbackExceptionFilter', () => {
       HttpStatus.FORBIDDEN,
     );
 
-    for (const query of [{}, { state: 'web' }, { state: 'evil' }]) {
+    for (const query of [
+      {},
+      { state: 'web' },
+      { state: 'web:abc.550e8400-e29b-41d4-a716-446655440000' },
+      { state: 'none.550e8400-e29b-41d4-a716-446655440000' },
+      { state: 'evil' },
+      { state: ['desktop.nonce1', 'desktop.nonce2'] },
+    ]) {
       redirect.mockClear();
       filter.catch(exception, createHost(query));
       expect(redirect).toHaveBeenCalledWith(
@@ -66,7 +78,10 @@ describe('OAuthCallbackExceptionFilter', () => {
 
   it('falls back to oauth_failed for non-HTTP or codeless errors', () => {
     redirect.mockClear();
-    filter.catch(new Error('boom'), createHost({ state: 'mobile' }));
+    filter.catch(
+      new Error('boom'),
+      createHost({ state: 'mobile.550e8400-e29b-41d4-a716-446655440000' }),
+    );
     expect(redirect).toHaveBeenCalledWith(
       expect.anything(),
       302,
