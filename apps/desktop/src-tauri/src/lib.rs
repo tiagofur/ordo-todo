@@ -177,10 +177,19 @@ pub fn run() {
                         }
                     }
                     "pomodoro_start" => {
-                        let _ = app.emit("tray-pomodoro-start", ());
+                        // Evento unificado del timer (desktop-bridge
+                        // onTimerAction). Antes emitía tray-pomodoro-start,
+                        // que nadie escuchaba: el item del tray no hacía nada.
+                        let _ = app.emit(
+                            "timer:action",
+                            serde_json::json!({ "type": "start" }),
+                        );
                     }
                     "pomodoro_toggle" => {
-                        let _ = app.emit("tray-pomodoro-toggle", ());
+                        let _ = app.emit(
+                            "timer:action",
+                            serde_json::json!({ "type": "toggle" }),
+                        );
                     }
                     "timer" => {
                         let _ = toggle_mini_timer(app.clone());

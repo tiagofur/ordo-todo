@@ -1,4 +1,4 @@
-import { createHashRouter, Navigate, Outlet } from "react-router-dom";
+import { createHashRouter, Link, Navigate, Outlet } from "react-router-dom";
 import { Auth } from "./pages/Auth";
 import { Dashboard } from "./pages/Dashboard";
 import { Tasks } from "./pages/Tasks";
@@ -189,6 +189,12 @@ const routes = [
         path: "timer/floating",
         element: <TimerFloating />,
       },
+      {
+        // Ventana nativa del mini-timer (tauri.conf.json → /index.html#/mini-timer).
+        // Sin esta ruta la ventana caía al 404.
+        path: "mini-timer",
+        element: <TimerFloating />,
+      },
     ],
   },
   // 404 fallback
@@ -199,12 +205,12 @@ const routes = [
         <div className="text-center">
           <h1 className="text-4xl font-bold text-gray-900 mb-4">404</h1>
           <p className="text-gray-600 mb-8">Página no encontrada</p>
-          <a
-            href="/dashboard"
+          <Link
+            to="/dashboard"
             className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
           >
             Volver al Dashboard
-          </a>
+          </Link>
         </div>
       </div>
     ),

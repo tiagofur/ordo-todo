@@ -86,6 +86,34 @@ export class DesktopApiClient extends OrdoApiClient {
     return response.data;
   }
 
+  // ============ TEMPLATES ============
+
+  async getTemplates(workspaceId: string) {
+    const response = await this.axios.get("/templates", {
+      params: { workspaceId },
+    });
+    return response.data;
+  }
+
+  async getTemplate(id: string) {
+    const response = await this.axios.get(`/templates/${id}`);
+    return response.data;
+  }
+
+  async createTemplate(data: object) {
+    const response = await this.axios.post("/templates", data);
+    return response.data;
+  }
+
+  async updateTemplate(id: string, data: object) {
+    const response = await this.axios.patch(`/templates/${id}`, data);
+    return response.data;
+  }
+
+  async deleteTemplate(id: string) {
+    await this.axios.delete(`/templates/${id}`);
+  }
+
   // ============ REPORTS ============
 
   async generateReport(params: { type: "WEEKLY" | "MONTHLY"; scope: string }) {

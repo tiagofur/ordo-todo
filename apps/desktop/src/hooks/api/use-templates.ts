@@ -36,8 +36,8 @@ export function useTemplates(workspaceId?: string) {
     return useQuery({
         queryKey: ['templates', { workspaceId }],
         queryFn: async () => {
-            // Placeholder: Backend API not implemented
-            return [] as TaskTemplate[];
+            const data = await apiClient.getTemplates(workspaceId!);
+            return (Array.isArray(data) ? data : []) as TaskTemplate[];
         },
         enabled: !!workspaceId,
     });
@@ -47,8 +47,7 @@ export function useTemplate(id: string) {
     return useQuery({
         queryKey: ['templates', id],
         queryFn: async () => {
-            // Placeholder
-            return null as TaskTemplate | null;
+            return (await apiClient.getTemplate(id)) as TaskTemplate;
         },
         enabled: !!id,
     });
@@ -59,9 +58,7 @@ export function useCreateTemplate() {
 
     return useMutation({
         mutationFn: async (data: CreateTemplateDto) => {
-            // Placeholder
-            console.warn('createTemplate not implemented');
-            return {} as TaskTemplate;
+            return (await apiClient.createTemplate(data)) as TaskTemplate;
         },
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['templates', { workspaceId: variables.workspaceId }] });
@@ -74,9 +71,7 @@ export function useUpdateTemplate() {
 
     return useMutation({
         mutationFn: async ({ id, data }: { id: string; data: UpdateTemplateDto }) => {
-            // Placeholder
-            console.warn('updateTemplate not implemented');
-            return {} as TaskTemplate;
+            return (await apiClient.updateTemplate(id, data)) as TaskTemplate;
         },
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ['templates'] });
@@ -90,9 +85,7 @@ export function useDeleteTemplate() {
 
     return useMutation({
         mutationFn: async (id: string) => {
-            // Placeholder
-            console.warn('deleteTemplate not implemented');
-            return;
+            await apiClient.deleteTemplate(id);
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['templates'] });

@@ -560,18 +560,6 @@ export const useAnalyticsStore = create<AnalyticsStore>()(
           const memory = (performance as any).memory;
           get().trackPerformance('memoryUsage', memory.usedJSHeapSize);
         }
-
-        // API Response Time Monitoring
-        const originalFetch = window.fetch;
-        window.fetch = async (...args) => {
-          const start = Date.now();
-          const response = await originalFetch(...args);
-          const duration = Date.now() - start;
-
-          get().trackPerformance('apiResponse', duration);
-
-          return response;
-        };
       },
     }),
     {
@@ -611,7 +599,9 @@ if (typeof window !== 'undefined') {
     const analytics = useAnalyticsStore.getState();
     if (document.hidden) {
       analytics.endSession();
-    } else {
+    } else if (analytics.consentGiven) {
+      // Sin consentimiento no se inicia sesión de analytics (antes cada
+      // alt-tab arrancaba tracking y envolvía window.fetch de nuevo).
       analytics.startSession();
     }
   });
