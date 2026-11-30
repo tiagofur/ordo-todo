@@ -57,7 +57,15 @@ export class OAuthCallbackExceptionFilter implements ExceptionFilter {
     );
 
     const state = request?.query?.state;
-    if (state === 'desktop' || state === 'mobile') {
+    // OAuth state format is `<payload>.<nonce>` (e.g. `desktop.<uuid>`), while
+    // keeping compatibility with bare `desktop`/`mobile` values.
+    const payload =
+      typeof state === 'string'
+        ? state.includes('.')
+          ? state.slice(0, state.lastIndexOf('.'))
+          : state
+        : undefined;
+    if (payload === 'desktop' || payload === 'mobile') {
       return httpAdapter.redirect(
         response,
         302,
