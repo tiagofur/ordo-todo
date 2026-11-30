@@ -107,6 +107,14 @@ export class TasksService {
     // ODD 021: una tarea express (sin projectId) es personal del creador;
     // sin proyecto no hay workspace contra el que validar asignaciones.
     if (createTaskDto.projectId) {
+      // El creador debe ser miembro del workspace del proyecto. Antes solo
+      // se validaba al assignee del DTO: sin assignee (auto-asignación al
+      // creador) ningún check cubría al caller, y v1/MCP no pasan por el
+      // CreateTaskGuard del controller HTTP → creación cross-workspace.
+      await this.assertAssigneeIsWorkspaceMember(
+        userId,
+        createTaskDto.projectId,
+      );
       await this.assertAssigneeIsWorkspaceMember(
         createTaskDto.assigneeId,
         createTaskDto.projectId,
