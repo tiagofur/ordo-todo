@@ -94,7 +94,7 @@ describe('credentialed transport (cookie + CSRF)', () => {
         expect(config.headers.Authorization).toBe('Bearer stored-token');
     });
 
-    it('attaches x-csrf-token on mutating requests, not on GET or /auth/*', async () => {
+    it('attaches x-csrf-token on mutating requests (including authenticated /auth/change-password), not on GET or public /auth/*', async () => {
         const { requestHandler } = setup({
             authTransport: 'credentialed',
             csrfTokenProvider: () => 'csrf-123',
@@ -102,6 +102,10 @@ describe('credentialed transport (cookie + CSRF)', () => {
         const post = getConfig({ url: '/tasks', method: 'post' });
         await requestHandler(post);
         expect(post.headers['x-csrf-token']).toBe('csrf-123');
+
+        const changePassword = getConfig({ url: '/auth/change-password', method: 'post' });
+        await requestHandler(changePassword);
+        expect(changePassword.headers['x-csrf-token']).toBe('csrf-123');
 
         const get = getConfig({ url: '/tasks', method: 'get' });
         await requestHandler(get);

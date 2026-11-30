@@ -128,8 +128,8 @@ export class TimersService {
    * ```
    * focusScore = (workTime / totalTime) - (pauseCount * 0.02)
    * Where:
-   * - workTime = duration * 60 - totalPauseTime (in seconds)
-   * - totalTime = duration * 60 (in seconds)
+   * - workTime = duration * 60 (active work in seconds; pauses already excluded)
+   * - totalTime = workTime + totalPauseTime (in seconds)
    * - pauseCount = number of pause events
    * ```
    *
@@ -207,8 +207,8 @@ export class TimersService {
         const calculateFocusScore = new CalculateFocusScoreUseCase();
         const focusScore = calculateFocusScore.execute({
           totalWorkSeconds,
-          totalPauseSeconds: totalPauseTime,
-          pauseCount,
+          totalPauseSeconds: Math.max(0, totalPauseTime),
+          pauseCount: Math.max(0, pauseCount),
         });
 
         // Update daily metrics

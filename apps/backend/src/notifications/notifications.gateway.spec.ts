@@ -8,6 +8,8 @@ import { TokenBlacklistService } from '../auth/token-blacklist.service';
 describe('NotificationsGateway', () => {
   let gateway: NotificationsGateway;
   let jwtService: jest.Mocked<JwtService>;
+  let prisma: { user: { findUnique: jest.Mock } };
+  let tokenBlacklistService: { isBlacklisted: jest.Mock };
 
   const mockServer = {
     to: jest.fn().mockReturnThis(),
@@ -34,22 +36,21 @@ describe('NotificationsGateway', () => {
       verifyAsync: jest.fn(),
     };
 
+    prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
+      },
+    };
+    tokenBlacklistService = {
+      isBlacklisted: jest.fn().mockResolvedValue(false),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationsGateway,
         { provide: JwtService, useValue: mockJwtService },
-        {
-          provide: PrismaService,
-          useValue: {
-            user: {
-              findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
-            },
-          },
-        },
-        {
-          provide: TokenBlacklistService,
-          useValue: { isBlacklisted: jest.fn().mockResolvedValue(false) },
-        },
+        { provide: PrismaService, useValue: prisma },
+        { provide: TokenBlacklistService, useValue: tokenBlacklistService },
       ],
     }).compile();
 
@@ -73,7 +74,10 @@ describe('NotificationsGateway', () => {
         {},
         { token: 'valid-token' },
       );
-      jwtService.verifyAsync.mockResolvedValue({ sub: 'user-123' });
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-123',
+        tokenType: 'access',
+      });
 
       await gateway.handleConnection(mockSocket);
 
@@ -110,6 +114,51 @@ describe('NotificationsGateway', () => {
       expect(mockSocket.disconnect).toHaveBeenCalled();
     });
 
+    it('should reject non-access, calendar_feed, blacklisted, unknown, or BLOCKED connections', async () => {
+      const refreshSocket = createMockSocket('s-1', {}, { token: 'refresh' });
+      jwtService.verifyAsync.mockResolvedValueOnce({
+        sub: 'user-123',
+        tokenType: 'refresh',
+      });
+      await gateway.handleConnection(refreshSocket);
+      expect(refreshSocket.disconnect).toHaveBeenCalled();
+
+      const feedSocket = createMockSocket('s-2', {}, { token: 'feed' });
+      jwtService.verifyAsync.mockResolvedValueOnce({
+        sub: 'user-123',
+        type: 'calendar_feed',
+      });
+      await gateway.handleConnection(feedSocket);
+      expect(feedSocket.disconnect).toHaveBeenCalled();
+
+      const revokedSocket = createMockSocket('s-3', {}, { token: 'revoked' });
+      jwtService.verifyAsync.mockResolvedValueOnce({
+        sub: 'user-123',
+        tokenType: 'access',
+      });
+      tokenBlacklistService.isBlacklisted.mockResolvedValueOnce(true);
+      await gateway.handleConnection(revokedSocket);
+      expect(revokedSocket.disconnect).toHaveBeenCalled();
+
+      const missingSocket = createMockSocket('s-4', {}, { token: 'ok' });
+      jwtService.verifyAsync.mockResolvedValueOnce({
+        sub: 'missing',
+        tokenType: 'access',
+      });
+      prisma.user.findUnique.mockResolvedValueOnce(null);
+      await gateway.handleConnection(missingSocket);
+      expect(missingSocket.disconnect).toHaveBeenCalled();
+
+      const blockedSocket = createMockSocket('s-5', {}, { token: 'ok' });
+      jwtService.verifyAsync.mockResolvedValueOnce({
+        sub: 'blocked',
+        tokenType: 'access',
+      });
+      prisma.user.findUnique.mockResolvedValueOnce({ status: 'BLOCKED' });
+      await gateway.handleConnection(blockedSocket);
+      expect(blockedSocket.disconnect).toHaveBeenCalled();
+    });
+
     it('should support authorization header', async () => {
       const mockSocket = {
         id: 'socket-456',
@@ -122,7 +171,10 @@ describe('NotificationsGateway', () => {
         emit: jest.fn(),
         disconnect: jest.fn(),
       } as unknown as Socket;
-      jwtService.verifyAsync.mockResolvedValue({ sub: 'user-456' });
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-456',
+        tokenType: 'access',
+      });
 
       await gateway.handleConnection(mockSocket);
 
@@ -137,7 +189,10 @@ describe('NotificationsGateway', () => {
         {},
         { token: 'valid-token' },
       );
-      jwtService.verifyAsync.mockResolvedValue({ sub: 'user-123' });
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-123',
+        tokenType: 'access',
+      });
 
       // Connect first
       await gateway.handleConnection(mockSocket);
@@ -264,8 +319,14 @@ describe('NotificationsGateway', () => {
       const socket1 = createMockSocket('socket-123', {}, { token: 'token1' });
       const socket2 = createMockSocket('socket-456', {}, { token: 'token2' });
 
-      jwtService.verifyAsync.mockResolvedValueOnce({ sub: 'user-1' });
-      jwtService.verifyAsync.mockResolvedValueOnce({ sub: 'user-2' });
+      jwtService.verifyAsync.mockResolvedValueOnce({
+        sub: 'user-1',
+        tokenType: 'access',
+      });
+      jwtService.verifyAsync.mockResolvedValueOnce({
+        sub: 'user-2',
+        tokenType: 'access',
+      });
 
       await gateway.handleConnection(socket1);
       await gateway.handleConnection(socket2);
@@ -279,7 +340,10 @@ describe('NotificationsGateway', () => {
         {},
         { token: 'valid-token' },
       );
-      jwtService.verifyAsync.mockResolvedValue({ sub: 'user-123' });
+      jwtService.verifyAsync.mockResolvedValue({
+        sub: 'user-123',
+        tokenType: 'access',
+      });
 
       await gateway.handleConnection(mockSocket);
 

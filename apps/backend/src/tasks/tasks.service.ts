@@ -33,7 +33,7 @@ import { CreateSubtaskDto } from './dto/create-subtask.dto';
 import { PrismaService } from '../database/prisma.service';
 import { ActivitiesService } from '../activities/activities.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType, ResourceType } from '@prisma/client';
+import { MemberRole, NotificationType, ResourceType } from '@prisma/client';
 
 import { GamificationService } from '../gamification/gamification.service';
 import { EmbeddingIndexerService } from '../ai/retrieval/embedding-indexer.service';
@@ -107,15 +107,12 @@ export class TasksService {
     // ODD 021: una tarea express (sin projectId) es personal del creador;
     // sin proyecto no hay workspace contra el que validar asignaciones.
     if (createTaskDto.projectId) {
-      // El creador debe ser miembro del workspace del proyecto. Antes solo
-      // se validaba al assignee del DTO: sin assignee (auto-asignación al
-      // creador) ningún check cubría al caller, y v1/MCP no pasan por el
-      // CreateTaskGuard del controller HTTP → creación cross-workspace.
-      await this.assertAssigneeIsWorkspaceMember(
+      // El creador debe tener rol de escritura (OWNER/ADMIN/MEMBER) en el
+      // workspace activo del proyecto (y el assignee, membresía). Antes solo
+      // se validaba al assignee del DTO, dejando a no-miembros o VIEWER crear
+      // tareas vía /v1/tasks o MCP (que no pasan por CreateTaskGuard).
+      await this.assertCanCreateTaskInProject(
         userId,
-        createTaskDto.projectId,
-      );
-      await this.assertAssigneeIsWorkspaceMember(
         createTaskDto.assigneeId,
         createTaskDto.projectId,
       );
@@ -986,6 +983,67 @@ export class TasksService {
     });
     if (!membership) {
       throw new exception(message);
+    }
+  }
+
+  /**
+   * Verifies that the task creator can create tasks in the target project's
+   * active workspace (workspace owner or OWNER/ADMIN/MEMBER role — rejecting
+   * non-members and read-only VIEWERs with 403) and, when a distinct assignee
+   * is provided, that the assignee belongs to the same workspace.
+   */
+  private async assertCanCreateTaskInProject(
+    creatorId: string,
+    assigneeId: string | null | undefined,
+    projectId: string,
+  ): Promise<void> {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: {
+        workspaceId: true,
+        workspace: { select: { ownerId: true, isDeleted: true } },
+      },
+    });
+    if (!project || project.workspace.isDeleted) {
+      throw new NotFoundException('Project not found');
+    }
+
+    if (project.workspace.ownerId !== creatorId) {
+      const creatorMembership = await this.prisma.workspaceMember.findUnique({
+        where: {
+          workspaceId_userId: {
+            workspaceId: project.workspaceId,
+            userId: creatorId,
+          },
+        },
+        select: { role: true },
+      });
+      if (!creatorMembership || creatorMembership.role === MemberRole.VIEWER) {
+        throw new ForbiddenException(
+          'You do not have permission to create tasks in this project',
+        );
+      }
+    }
+
+    if (
+      assigneeId &&
+      assigneeId !== creatorId &&
+      assigneeId !== project.workspace.ownerId
+    ) {
+      const assigneeMembership = await this.prisma.workspaceMember.findUnique({
+        where: {
+          workspaceId_userId: {
+            workspaceId: project.workspaceId,
+            userId: assigneeId,
+          },
+        },
+        select: { id: true },
+      });
+      if (!assigneeMembership) {
+        throw new BadRequestException(
+          'Assignee must be a member of the task workspace',
+        );
+      }
     }
   }
 

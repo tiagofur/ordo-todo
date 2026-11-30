@@ -102,8 +102,8 @@ export class CollaborationGateway
 
       // Mismos checks que JwtStrategy: solo access tokens, no revocados,
       // usuario existente y no BLOCKED. Antes cualquier JWT (refresh,
-      // password-reset, calendar-state) autenticaba la colaboración.
-      if (payload.tokenType && payload.tokenType !== 'access') {
+      // password-reset, calendar-feed, calendar-state) autenticaba la colaboración.
+      if (payload.tokenType !== 'access' || typeof payload.sub !== 'string') {
         client.disconnect();
         return;
       }

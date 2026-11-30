@@ -1,6 +1,5 @@
 import { Reflector } from '@nestjs/core';
 import { ExecutionContext } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { CsrfGuard } from './csrf.guard';
 import { CsrfService } from '../../auth/csrf.service';
 
@@ -8,7 +7,6 @@ describe('CsrfGuard', () => {
   let guard: CsrfGuard;
   let reflector: jest.Mocked<Reflector>;
   let csrfService: jest.Mocked<CsrfService>;
-  let configService: jest.Mocked<ConfigService>;
 
   const createContext = (request: {
     method?: string;
@@ -40,11 +38,7 @@ describe('CsrfGuard', () => {
       validateToken: jest.fn(),
     } as unknown as jest.Mocked<CsrfService>;
 
-    configService = {
-      get: jest.fn().mockReturnValue('api/v1'),
-    } as unknown as jest.Mocked<ConfigService>;
-
-    guard = new CsrfGuard(reflector, csrfService, configService);
+    guard = new CsrfGuard(reflector, csrfService);
   });
 
   it('allows safe methods without a token', () => {
@@ -56,10 +50,14 @@ describe('CsrfGuard', () => {
     expect(csrfService.validateToken).not.toHaveBeenCalled();
   });
 
-  it('allows @Public routes without a token', () => {
+  it('allows @Public routes (including pre-auth /auth/* endpoints) without a token', () => {
     reflector.getAllAndOverride.mockReturnValue(true);
 
-    expect(guard.canActivate(createContext({ headers: {} }))).toBe(true);
+    expect(
+      guard.canActivate(
+        createContext({ url: '/api/v1/auth/refresh', headers: {} }),
+      ),
+    ).toBe(true);
     expect(csrfService.validateToken).not.toHaveBeenCalled();
   });
 
@@ -72,22 +70,31 @@ describe('CsrfGuard', () => {
     expect(csrfService.validateToken).not.toHaveBeenCalled();
   });
 
-  it('allows /auth/* flows without a token', () => {
-    expect(guard.canActivate(createContext({ url: '/auth/refresh' }))).toBe(
-      true,
-    );
-    expect(csrfService.validateToken).not.toHaveBeenCalled();
-  });
+  it('requires a CSRF token on authenticated /auth/* cookie mutations such as change-password', () => {
+    expect(() =>
+      guard.canActivate(
+        createContext({ url: '/api/v1/auth/change-password', headers: {} }),
+      ),
+    ).toThrow(expect.objectContaining({ status: 403 }));
 
-  it('allows /auth/* flows under the global API prefix without a token', () => {
-    // Regresión: con API_PREFIX=api/v1 el request.url real es
-    // /api/v1/auth/change-password; la exención debe seguir aplicando.
+    expect(() =>
+      guard.canActivate(
+        createContext({
+          url: '/api/v1/auth/security/jwt-secret/rotate',
+          headers: {},
+        }),
+      ),
+    ).toThrow(expect.objectContaining({ status: 403 }));
+
+    csrfService.validateToken.mockReturnValue(true);
     expect(
       guard.canActivate(
-        createContext({ url: '/api/v1/auth/change-password' }),
+        createContext({
+          url: '/api/v1/auth/change-password',
+          headers: { 'x-csrf-token': 'valid-csrf' },
+        }),
       ),
     ).toBe(true);
-    expect(csrfService.validateToken).not.toHaveBeenCalled();
   });
 
   it('still requires a token for non-auth mutations under the prefix', () => {

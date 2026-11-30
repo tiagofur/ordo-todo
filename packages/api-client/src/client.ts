@@ -566,16 +566,29 @@ export class OrdoApiClient {
 
   /**
    * Attach the CSRF token for credentialed mode.
-   * Only mutating, non-auth requests carry it (same rule as apps/web);
-   * a failing or empty provider resolves to "no token" so the request
-   * still goes out — CSRF enforcement lives server-side.
+   * Mutating requests carry it — including authenticated `/auth/*` mutations
+   * like `/auth/change-password` — while pre-auth `@Public()` endpoints
+   * (login, register, refresh, logout, forgot/reset password, check-username)
+   * skip it because no session/CSRF token is required there.
    */
   private async attachCsrfToken(config: InternalAxiosRequestConfig): Promise<void> {
     const method = config.method?.toLowerCase();
     if (!['post', 'put', 'patch', 'delete'].includes(method ?? '')) {
       return;
     }
-    if (config.url?.startsWith('/auth/')) {
+    const rawUrl = config.url ?? '';
+    const pathname = rawUrl.split('?')[0] ?? '';
+    const PUBLIC_AUTH_PATHS = new Set([
+      '/auth/login',
+      '/auth/register',
+      '/auth/logout',
+      '/auth/refresh',
+      '/auth/check-username',
+      '/auth/forgot-password',
+      '/auth/reset-password',
+      '/auth/csrf-token',
+    ]);
+    if (PUBLIC_AUTH_PATHS.has(pathname)) {
       return;
     }
     if (!this.csrfTokenProvider) {

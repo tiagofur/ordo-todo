@@ -66,6 +66,12 @@ import type { StringValue } from 'ms';
     SessionsService,
     PkceService,
   ],
-  exports: [AuthService, SessionsService, PkceService, CsrfService],
+  exports: [
+    AuthService,
+    SessionsService,
+    PkceService,
+    CsrfService,
+    TokenBlacklistService,
+  ],
 })
 export class AuthModule {}

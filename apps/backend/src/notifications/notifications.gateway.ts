@@ -129,7 +129,7 @@ export class NotificationsGateway
 
       // Mismos checks que JwtStrategy: solo access tokens, no revocados,
       // usuario existente y no BLOCKED (antes: cualquier JWT válido).
-      if (payload.tokenType && payload.tokenType !== 'access') {
+      if (payload.tokenType !== 'access' || typeof payload.sub !== 'string') {
         this.logger.warn('Connection rejected: wrong token type');
         client.disconnect();
         return;

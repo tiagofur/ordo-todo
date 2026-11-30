@@ -9,7 +9,7 @@ import { DatabaseModule } from '../database/database.module';
 import { RepositoriesModule } from '../repositories/repositories.module';
 import { AIModule } from '../ai/ai.module';
 import { SlackModule } from '../slack/slack.module';
-import { TokenBlacklistService } from '../auth/token-blacklist.service';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [
@@ -17,6 +17,7 @@ import { TokenBlacklistService } from '../auth/token-blacklist.service';
     RepositoriesModule,
     forwardRef(() => AIModule),
     forwardRef(() => SlackModule),
+    forwardRef(() => AuthModule),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
@@ -31,7 +32,6 @@ import { TokenBlacklistService } from '../auth/token-blacklist.service';
     NotificationsService,
     SmartNotificationsService,
     NotificationsGateway,
-    TokenBlacklistService,
   ],
   exports: [NotificationsService, NotificationsGateway],
 })
