@@ -5,7 +5,11 @@
  * Electron-specific token storage.
  */
 
-import { OrdoApiClient } from "@ordo-todo/api-client";
+import {
+  OrdoApiClient,
+  type AuthResponse,
+  type RefreshTokenDto,
+} from "@ordo-todo/api-client";
 import { ElectronStoreTokenStorage } from "./storage";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3101/api/v1";
@@ -19,6 +23,67 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3101/api/v1";
  * from OrdoApiClient — do not re-add duplicates here.
  */
 export class DesktopApiClient extends OrdoApiClient {
+  /**
+   * Mutex de refresh entre ventanas (main + mini-timer comparten el mismo
+   * refresh token single-use). Sin coordinación, ambas ventanas refrescan
+   * al arrancar con el access expirado: el backend consume el token una
+   * vez, la perdedora recibe 401 y su onAuthError limpia el storage
+   * compartido → logout en AMBAS ventanas. La ganadora publica el
+   * resultado en localStorage; la perdedora lo adopta sin tocar la red.
+   */
+  async refreshToken(data: RefreshTokenDto): Promise<AuthResponse> {
+    const LOCK_KEY = "ordo_refresh_lock";
+    const RESULT_KEY = "ordo_refresh_result";
+    const ownerId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const start = Date.now();
+
+    const readJson = (key: string): any => {
+      try {
+        return JSON.parse(window.localStorage.getItem(key) || "null");
+      } catch {
+        return null;
+      }
+    };
+
+    const lock = readJson(LOCK_KEY);
+    const lockStale = !lock || Date.now() - lock.ts > 10_000;
+
+    if (lockStale) {
+      window.localStorage.setItem(
+        LOCK_KEY,
+        JSON.stringify({ owner: ownerId, ts: Date.now() }),
+      );
+      // Jitter + relectura para reducir la carrera de dos ventanas claiming.
+      await new Promise((r) => setTimeout(r, 30 + Math.random() * 60));
+      if (readJson(LOCK_KEY)?.owner === ownerId) {
+        try {
+          const response = await super.refreshToken(data);
+          window.localStorage.setItem(
+            RESULT_KEY,
+            JSON.stringify({ ts: Date.now(), response }),
+          );
+          return response;
+        } finally {
+          if (readJson(LOCK_KEY)?.owner === ownerId) {
+            window.localStorage.removeItem(LOCK_KEY);
+          }
+        }
+      }
+    }
+
+    // Otra ventana es dueña del refresh: esperar su resultado publicado.
+    while (Date.now() - start < 8_000) {
+      await new Promise((r) => setTimeout(r, 100));
+      const result = readJson(RESULT_KEY);
+      if (result?.ts > start && result.response?.accessToken) {
+        return result.response as AuthResponse;
+      }
+      if (!readJson(LOCK_KEY)) break; // liberado sin resultado (refresh fallido)
+    }
+
+    return super.refreshToken(data);
+  }
+
   // Public method to access base URL
   getBaseUrl(): string {
     return this.axios.defaults.baseURL || "";
