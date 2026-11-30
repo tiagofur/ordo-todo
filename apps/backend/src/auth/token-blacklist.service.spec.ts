@@ -15,6 +15,7 @@ describe('TokenBlacklistService', () => {
 
   beforeEach(async () => {
     const mockRedisService = {
+      isEnabled: jest.fn().mockReturnValue(true),
       set: jest.fn(),
       exists: jest.fn(),
       existsStrict: jest.fn(),
@@ -154,6 +155,109 @@ describe('TokenBlacklistService', () => {
 
       expect(result).toBe(false);
       expect(redisService.existsStrict).not.toHaveBeenCalled();
+    });
+
+    it('should skip Redis existsStrict without error logs when Redis is disabled', async () => {
+      jest.spyOn(redisService, 'isEnabled').mockReturnValue(false);
+      jest.spyOn(jwtService, 'decode').mockReturnValue({
+        sub: 'user-123',
+        jti: 'token-123',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      });
+
+      const result = await service.isBlacklisted(mockToken);
+
+      expect(result).toBe(false);
+      expect(redisService.existsStrict).not.toHaveBeenCalled();
+    });
+
+    it('should still enforce locally blacklisted tokens during a Redis outage', async () => {
+      jest.spyOn(jwtService, 'decode').mockReturnValue({
+        sub: 'user-123',
+        jti: 'token-local',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      });
+      jest
+        .spyOn(redisService, 'existsStrict')
+        .mockRejectedValue(new Error('Redis not connected'));
+
+      await service.blacklist(mockToken);
+      const result = await service.isBlacklisted(mockToken);
+
+      expect(result).toBe(true);
+      expect(redisService.existsStrict).not.toHaveBeenCalled();
+    });
+
+    it('should log loudly and degrade open for unknown tokens when existsStrict throws', async () => {
+      jest.spyOn(jwtService, 'decode').mockReturnValue({
+        sub: 'user-123',
+        jti: 'token-unknown',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      });
+      jest
+        .spyOn(redisService, 'existsStrict')
+        .mockRejectedValue(new Error('Redis not connected'));
+
+      const result = await service.isBlacklisted(mockToken);
+
+      expect(result).toBe(false);
+      expect(redisService.existsStrict).toHaveBeenCalledWith(
+        'blacklist:token:token-unknown',
+      );
+    });
+  });
+
+  describe('user revocation epochs', () => {
+    it('revokes tokens issued before or at the revocation second and allows later ones', async () => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      await service.revokeAllUserTokens('user-1');
+
+      expect(redisService.set).toHaveBeenCalledWith(
+        'blacklist:user:user-1',
+        expect.any(Number),
+        8 * 24 * 3600,
+      );
+      expect(await service.isUserTokenRevoked('user-1', nowSec - 10)).toBe(
+        true,
+      );
+      expect(await service.isUserTokenRevoked('user-1', nowSec)).toBe(true);
+      expect(await service.isUserTokenRevoked('user-1', nowSec + 5)).toBe(
+        false,
+      );
+      expect(await service.isUserTokenRevoked('user-1', undefined)).toBe(false);
+    });
+
+    it('picks up newer epochs written by another replica in Redis', async () => {
+      const t1 = Math.floor(Date.now() / 1000) - 100;
+      const t3 = Math.floor(Date.now() / 1000) - 10;
+
+      jest.spyOn(redisService, 'get').mockResolvedValueOnce(t1);
+      expect(await service.isUserTokenRevoked('user-2', t1 + 5)).toBe(false);
+
+      // Replica A revokes again at t3 -> Replica B must observe t3, not stale t1
+      jest.spyOn(redisService, 'get').mockResolvedValueOnce(t3);
+      expect(await service.isUserTokenRevoked('user-2', t1 + 5)).toBe(true);
+    });
+
+    it('ignores NaN values from Redis and preserves local mirror during outage', async () => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      await service.revokeAllUserTokens('user-3');
+
+      jest.spyOn(redisService, 'get').mockResolvedValueOnce('corrupt');
+      expect(await service.isUserTokenRevoked('user-3', nowSec - 5)).toBe(true);
+    });
+
+    it('clears in-memory blacklist and user epochs on cleanup', async () => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      await service.revokeAllUserTokens('user-4');
+      jest.spyOn(redisService, 'delPattern').mockResolvedValue(undefined);
+      jest.spyOn(redisService, 'get').mockResolvedValue(undefined);
+
+      await service.cleanup();
+
+      expect(await service.isUserTokenRevoked('user-4', nowSec - 5)).toBe(
+        false,
+      );
     });
   });
 

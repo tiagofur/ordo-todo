@@ -39,6 +39,8 @@ export class RedisService implements OnModuleInit {
   private publisher: Redis.RedisClientType;
   private readonly extraSubscribers = new Set<Redis.RedisClientType>();
   private isConnected = false;
+  private redisEnabled = false;
+  private readonly CONNECT_STARTUP_TIMEOUT_MS = 3000;
 
   // Metrics
   private metrics = {
@@ -56,16 +58,22 @@ export class RedisService implements OnModuleInit {
   }
 
   /**
-   * Connect to Redis with retry logic
+   * Connect to Redis with retry logic.
+   * Registers all event listeners before calling connect() so an unavailable
+   * Redis at startup never causes an uncaught 'error' event, and bounds the
+   * initial wait so NestJS bootstrap never hangs indefinitely.
    */
   private async connect() {
     const redisUrl = this.configService.get<string>('REDIS_URL');
     const enabled = this.configService.get<string>('REDIS_ENABLED') !== 'false';
 
     if (!enabled || !redisUrl) {
+      this.redisEnabled = false;
       this.logger.warn('Redis is disabled. Using in-memory cache instead.');
       return;
     }
+
+    this.redisEnabled = true;
 
     try {
       // Create Redis clients with optimized settings
@@ -75,7 +83,7 @@ export class RedisService implements OnModuleInit {
           // Nunca rendirse: antes devolvía Error tras 10 reintentos (~20s)
           // y el cliente quedaba muerto para siempre → blacklist fail-open
           // permanente tras un outage breve. Backoff con techo de 5s.
-          reconnectStrategy: (retries) => Math.min(retries * 200, 5000),
+          reconnectStrategy: (retries) => Math.min((retries + 1) * 200, 5000),
         },
         database: 0,
       };
@@ -87,28 +95,32 @@ export class RedisService implements OnModuleInit {
       this.subscriber = Redis.createClient(redisOptions);
       this.publisher = Redis.createClient(redisOptions);
 
-      // Connect all clients
-      await Promise.all([
-        this.client.connect(),
-        this.subscriber.connect(),
-        this.publisher.connect(),
-      ]);
-
-      // Set up error handlers
+      // Register listeners BEFORE connect() so failed attempts emit handled
+      // events instead of crashing the Node process with uncaught 'error'.
       this.client.on('error', (err) => {
         this.isConnected = false;
+        setCronLockBackend(undefined);
         this.logger.error('Redis client error:', err);
         this.metrics.errors++;
+      });
+
+      this.client.on('reconnecting', () => {
+        this.isConnected = false;
+        setCronLockBackend(undefined);
       });
 
       // Estado de conexión real: sin esto, isConnected quedaba true tras
       // un outage y exists()/get() devolvían falsos negativos en silencio.
       this.client.on('end', () => {
         this.isConnected = false;
+        setCronLockBackend(undefined);
       });
 
       this.client.on('ready', () => {
         this.isConnected = true;
+        // ODD 031: cron ticks deduplicate across replicas through this
+        // client. On disconnect the handlers above fall back to local-only.
+        setCronLockBackend(new RedisCronLockBackend(this.client));
       });
 
       this.subscriber.on('error', (err) => {
@@ -119,16 +131,46 @@ export class RedisService implements OnModuleInit {
         this.logger.error('Redis publisher error:', err);
       });
 
-      this.isConnected = true;
-      this.logger.log('✅ Redis connected successfully');
+      // Kick off connections; attach rejection handler so background retries
+      // never turn into unhandled rejections if startup timeout wins the race.
+      const connectAll = Promise.all([
+        this.client.connect(),
+        this.subscriber.connect(),
+        this.publisher.connect(),
+      ])
+        .then(async () => {
+          this.isConnected = true;
+          setCronLockBackend(new RedisCronLockBackend(this.client));
+          this.logger.log('✅ Redis connected successfully');
+          const pong = await this.client.ping();
+          this.logger.log(`Redis ping response: ${pong}`);
+          return true;
+        })
+        .catch((error) => {
+          this.logger.error('Failed to connect to Redis:', error);
+          this.isConnected = false;
+          setCronLockBackend(undefined);
+          return false;
+        });
 
-      // Ping to verify connection
-      const pong = await this.client.ping();
-      this.logger.log(`Redis ping response: ${pong}`);
+      let startupTimer: ReturnType<typeof setTimeout> | undefined;
+      const connectedInTime = await Promise.race([
+        connectAll,
+        new Promise<false>((resolve) => {
+          startupTimer = setTimeout(
+            () => resolve(false),
+            this.CONNECT_STARTUP_TIMEOUT_MS,
+          );
+          startupTimer.unref?.();
+        }),
+      ]);
+      if (startupTimer) clearTimeout(startupTimer);
 
-      // ODD 031: cron ticks deduplicate across replicas through this
-      // client. On disconnect the decorator falls back to local-only.
-      setCronLockBackend(new RedisCronLockBackend(this.client));
+      if (!connectedInTime && !this.isConnected) {
+        this.logger.warn(
+          `Redis not ready within ${this.CONNECT_STARTUP_TIMEOUT_MS}ms; continuing startup while reconnecting in background`,
+        );
+      }
     } catch (error) {
       this.logger.error('Failed to connect to Redis:', error);
       this.isConnected = false;
@@ -327,6 +369,11 @@ export class RedisService implements OnModuleInit {
     }
   }
 
+  /** True when Redis was configured (REDIS_URL present and REDIS_ENABLED !== 'false'). */
+  isEnabled(): boolean {
+    return this.redisEnabled;
+  }
+
   /**
    * Existencia con errores propagados (para seguridad: token blacklist).
    * A diferencia de exists(), un outage NO se traduce en "no existe":
@@ -345,8 +392,9 @@ export class RedisService implements OnModuleInit {
     if (!this.isConnected) return;
     try {
       await this.client.sAdd(key, member);
-      if (ttl) await this.client.expire(key, ttl);
+      if (ttl && ttl > 0) await this.client.expire(key, ttl);
     } catch (error) {
+      this.metrics.errors++;
       this.logger.error(`Redis SADD error for key ${key}:`, error);
     }
   }
@@ -357,6 +405,7 @@ export class RedisService implements OnModuleInit {
     try {
       return await this.client.sMembers(key);
     } catch (error) {
+      this.metrics.errors++;
       this.logger.error(`Redis SMEMBERS error for key ${key}:`, error);
       return [];
     }
@@ -368,6 +417,7 @@ export class RedisService implements OnModuleInit {
     try {
       await this.client.sRem(key, member);
     } catch (error) {
+      this.metrics.errors++;
       this.logger.error(`Redis SREM error for key ${key}:`, error);
     }
   }
@@ -430,17 +480,33 @@ export class RedisService implements OnModuleInit {
   }
 
   /**
-   * Close Redis connections gracefully
+   * Close Redis connections gracefully without hanging when a client is
+   * disconnected/reconnecting under an infinite reconnectStrategy.
    */
   async onModuleDestroy() {
     this.logger.log('Closing Redis connections...');
     setCronLockBackend(undefined);
 
+    const closeClient = async (c?: Redis.RedisClientType) => {
+      if (!c) return;
+      if (c.isReady) {
+        try {
+          await c.quit();
+          return;
+        } catch {
+          // Fall through to destroy on quit failure
+        }
+      }
+      c.destroy();
+    };
+
     await Promise.all([
-      this.client?.quit(),
-      this.subscriber?.quit(),
-      this.publisher?.quit(),
-      ...[...this.extraSubscribers].map((subscriber) => subscriber.quit()),
+      closeClient(this.client),
+      closeClient(this.subscriber),
+      closeClient(this.publisher),
+      ...[...this.extraSubscribers].map((subscriber) =>
+        closeClient(subscriber),
+      ),
     ]);
     this.extraSubscribers.clear();
 
