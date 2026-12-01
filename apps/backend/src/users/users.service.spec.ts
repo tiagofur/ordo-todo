@@ -48,6 +48,7 @@ describe('UsersService', () => {
     },
     attachment: {
       findMany: jest.fn().mockResolvedValue([]),
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
   };
 
@@ -628,14 +629,12 @@ describe('UsersService', () => {
       expect(mockStripeSubscriptionsCancel).toHaveBeenCalledWith(
         'sub_stripe_1',
       );
+      expect(mockPrismaService.attachment.deleteMany).toHaveBeenCalledWith({
+        where: { uploadedById: 'user-123' },
+      });
       expect(mockPrismaService.attachment.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({
-            OR: [
-              { uploadedById: 'user-123' },
-              { task: { ownerId: 'user-123' } },
-            ],
-          }),
+          where: { task: { ownerId: 'user-123' } },
         }),
       );
       expect(unlinkMock).toHaveBeenCalledTimes(1);

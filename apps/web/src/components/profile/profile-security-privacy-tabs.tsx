@@ -14,6 +14,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { packageApiClient as apiClient } from "@/lib/package-api-client";
+import { getErrorMessage } from "@/lib/error-handler";
 import { SessionsManager } from "@/components/settings/sessions-manager";
 import {
   cn,
@@ -323,7 +324,11 @@ export function ProfileAccountTab({
     try {
       await onDeleteAccount();
     } catch (error: unknown) {
-      addError?.((error as Error).message || "Failed to delete account");
+      // El 409 WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED trae el mensaje
+      // accionable del backend; getErrorMessage lo extrae de response.data.
+      addError?.(
+        getErrorMessage(error, "Failed to delete account"),
+      );
     }
   }
 

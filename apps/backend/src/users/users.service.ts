@@ -447,13 +447,23 @@ export class UsersService {
 
     // 1) Un owner con miembros no puede arrasar su workspace: exige
     // transferir la propiedad (o expulsar a los miembros) primero.
+    // Nota: workspaces soft-deleted con miembros también se destruyen con la
+    // cascada — decisión de producto consciente: borrar/restore/permanent-
+    // delete son owner-only, así que nadie más puede revivirlos.
     const sharedWorkspaces = await this.prisma.workspace.findMany({
       where: {
         ownerId: userId,
         deletedAt: null,
         members: { some: { userId: { not: userId } } },
       },
-      select: { id: true, name: true, _count: { select: { members: true } } },
+      select: {
+        id: true,
+        name: true,
+        // Conteo SOLO de terceros: la member row del propia owner no cuenta.
+        _count: {
+          select: { members: { where: { userId: { not: userId } } } },
+        },
+      },
     });
     if (sharedWorkspaces.length > 0) {
       throw new ConflictException({
@@ -475,14 +485,32 @@ export class UsersService {
     await this.cancelStripeSubscription(userId);
 
     // 3) Ficheros que quedarían huérfanos: las cascadas borran las filas de
-    // attachments, no los binarios en disco.
+    // attachments, no los binarios en disk; tampoco el avatar local.
     await this.deleteOwnedAttachmentFiles(userId);
+    await this.deleteLocalAvatar(userEntity.props?.image);
 
     // 4) Hard delete con las cascadas existentes (solo datos propios: los
     // workspaces compartidos ya fueron bloqueados en el paso 1).
     await this.userRepository.delete(userId);
 
     return { success: true, message: 'Account deleted successfully' };
+  }
+
+  private async deleteLocalAvatar(image?: string | null): Promise<void> {
+    if (!image?.startsWith('/uploads/')) {
+      return; // URL externa (S3/R2/Google): nada local que borrar
+    }
+    try {
+      await unlink(
+        join(
+          process.cwd(),
+          'uploads',
+          basename(image.replace('/uploads/', '')),
+        ),
+      );
+    } catch {
+      // Avatar ya ausente: no bloquea el borrado.
+    }
   }
 
   private async cancelStripeSubscription(userId: string): Promise<void> {
@@ -518,10 +546,18 @@ export class UsersService {
   }
 
   private async deleteOwnedAttachmentFiles(userId: string): Promise<void> {
+    // (1) Filas de adjuntos SUBIDOS por el usuario sobreviven a su borrado
+    // (uploadedBy es SetNull): se eliminan aquí para que ninguna quede
+    // apuntando a un archivo que ya no existe — incluso las de tareas ajenas
+    // donde el usuario fue assignee (AttachmentGuard lo permite).
+    await this.prisma.attachment.deleteMany({
+      where: { uploadedById: userId },
+    });
+
+    // (2) Las filas de adjuntos en tareas PROPIAS mueren con la cascada
+    // Task→Attachment; sus binarios hay que borrarlos a mano.
     const attachments = await this.prisma.attachment.findMany({
-      where: {
-        OR: [{ uploadedById: userId }, { task: { ownerId: userId } }],
-      },
+      where: { task: { ownerId: userId } },
       select: { url: true },
     });
     const uploadsDir = join(process.cwd(), 'uploads');

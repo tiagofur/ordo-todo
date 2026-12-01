@@ -388,7 +388,18 @@ export function ProfileTabs({
     try {
       await onDeleteAccount();
     } catch (error: unknown) {
-      addError?.((error as Error).message || "Failed to delete account");
+      // El 409 WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED trae el mensaje
+      // accionable del backend en response.data.message; sin esto la UI
+      // muestra el genérico de axios ("Request failed with status code 409").
+      const apiError = error as {
+        response?: { data?: { message?: string } };
+        message?: string;
+      };
+      addError?.(
+        apiError?.response?.data?.message ||
+          apiError?.message ||
+          "Failed to delete account",
+      );
     }
   }
 
