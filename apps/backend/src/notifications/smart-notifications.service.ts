@@ -115,14 +115,25 @@ export class SmartNotificationsService {
           lte: twoHoursAgo,
         },
       },
+      select: { id: true, userId: true, pauseData: true },
+      take: 500,
     });
 
     const longSessions = activeSessions.filter((session) => {
-      const pauses = Array.isArray(session.pauseData)
-        ? (session.pauseData as Array<{ endedAt?: unknown }>)
-        : [];
-      const isCurrentlyPaused = pauses.some((p) => !p?.endedAt);
-      return !isCurrentlyPaused;
+      // El repositorio persiste pauseData como wrapper { pauses, currentPauseStart };
+      // currentPauseStart != null es la señal canónica de "pausada ahora"
+      // (misma que timers.service.getActive/isPaused).
+      const data = session.pauseData as {
+        currentPauseStart?: string | Date | null;
+        pauses?: Array<{ endedAt?: unknown }>;
+      } | null;
+      if (data?.currentPauseStart != null) {
+        return false;
+      }
+      if (Array.isArray(data?.pauses)) {
+        return !data.pauses.some((p) => !p?.endedAt);
+      }
+      return true;
     });
 
     for (const session of longSessions) {

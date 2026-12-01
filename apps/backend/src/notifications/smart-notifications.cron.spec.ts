@@ -86,23 +86,31 @@ describe('SmartNotificationsService crons (ODD 027 T7)', () => {
   });
 
   it('checkLongWorkSessions queries real active sessions >2h and skips paused ones', async () => {
-    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000);
     prisma.timeSession.findMany.mockResolvedValue([
       {
         id: 'sess-active',
         userId: 'user-active',
-        type: 'WORK',
-        startedAt: threeHoursAgo,
-        endedAt: null,
-        pauseData: [],
+        pauseData: { pauses: [], currentPauseStart: null },
       },
       {
         id: 'sess-paused',
         userId: 'user-paused',
-        type: 'WORK',
-        startedAt: threeHoursAgo,
-        endedAt: null,
-        pauseData: [{ startedAt: new Date().toISOString() }],
+        // Forma real del repositorio: wrapper con currentPauseStart abierto.
+        pauseData: {
+          pauses: [
+            {
+              startedAt: new Date().toISOString(),
+              endedAt: null,
+              duration: 0,
+            },
+          ],
+          currentPauseStart: new Date().toISOString(),
+        },
+      },
+      {
+        id: 'sess-paused-legacy',
+        userId: 'user-paused-legacy',
+        pauseData: { pauses: [], currentPauseStart: new Date().toISOString() },
       },
     ]);
 
@@ -115,6 +123,8 @@ describe('SmartNotificationsService crons (ODD 027 T7)', () => {
           endedAt: null,
           startedAt: { lte: expect.any(Date) },
         }),
+        select: { id: true, userId: true, pauseData: true },
+        take: 500,
       }),
     );
     expect(notificationsService.create).toHaveBeenCalledTimes(1);
