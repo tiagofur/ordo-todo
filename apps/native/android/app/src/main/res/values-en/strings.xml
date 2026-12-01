@@ -170,6 +170,10 @@
     <string name="auth_switch_to_login">Have an account? Sign in</string>
     <string name="auth_error_network">Couldn\'t connect. Check your connection and try again.</string>
     <string name="auth_error_auth">Check your details and try again.</string>
+    <string name="auth_or_continue_with">Or continue with</string>
+    <string name="auth_continue_google">Continue with Google</string>
+    <string name="auth_continue_github">Continue with GitHub</string>
+    <string name="auth_error_oauth">Sign-in with provider failed. Please try again.</string>
     <string name="tasks_title">Tasks</string>
     <string name="tasks_search_hint">Search tasks</string>
     <string name="tasks_upcoming">Upcoming</string>

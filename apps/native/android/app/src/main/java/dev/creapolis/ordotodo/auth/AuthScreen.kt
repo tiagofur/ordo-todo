@@ -1,9 +1,12 @@
 package dev.creapolis.ordotodo.auth
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +22,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -40,18 +46,31 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.creapolis.ordotodo.BuildConfig
 import dev.creapolis.ordotodo.R
+import dev.creapolis.ordotodo.capture.OAuthProvider
+import dev.creapolis.ordotodo.capture.buildMobileOAuthUrl
 
 /**
- * Email sign-in / registration, mirroring the web login: brand mark,
- * title + subtitle, and the form inside a card. OAuth providers stay on
- * web (App Store 4.8 forces Apple there anyway).
+ * Email + social OAuth sign-in / registration, mirroring the web login.
+ * Social OAuth opens the system browser against `/auth/{provider}?platform=mobile`
+ * and returns via `ordo://auth/callback`.
  */
 @Composable
 fun AuthScreen(viewModel: AuthViewModel) {
     val state by viewModel.state.collectAsState()
     val registering = state.mode == AuthMode.REGISTER
     var passwordVisible by remember(registering) { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    fun launchOAuth(provider: OAuthProvider) {
+        val url = buildMobileOAuthUrl(BuildConfig.API_BASE_URL, provider)
+        val opened =
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }.isSuccess
+        if (!opened) viewModel.failOAuth()
+    }
 
     Column(
         modifier =
@@ -188,10 +207,10 @@ fun AuthScreen(viewModel: AuthViewModel) {
                     Text(
                         text =
                             stringResource(
-                                if (state.error == AuthError.NETWORK) {
-                                    R.string.auth_error_network
-                                } else {
-                                    R.string.auth_error_auth
+                                when (state.error) {
+                                    AuthError.NETWORK -> R.string.auth_error_network
+                                    AuthError.OAUTH -> R.string.auth_error_oauth
+                                    else -> R.string.auth_error_auth
                                 },
                             ),
                         color = MaterialTheme.colorScheme.error,
@@ -214,6 +233,33 @@ fun AuthScreen(viewModel: AuthViewModel) {
                             ),
                         )
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f))
+                    Text(
+                        text = stringResource(R.string.auth_or_continue_with),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f))
+                }
+                OutlinedButton(
+                    onClick = { launchOAuth(OAuthProvider.GOOGLE) },
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.auth_continue_google))
+                }
+                OutlinedButton(
+                    onClick = { launchOAuth(OAuthProvider.GITHUB) },
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.auth_continue_github))
                 }
                 TextButton(
                     onClick = {
