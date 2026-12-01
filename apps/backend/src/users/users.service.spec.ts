@@ -1,8 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  ConflictException,
+  HttpException,
+  NotFoundException,
+  BadRequestException,
+  ServiceUnavailableException,
+  HttpStatus,
+} from '@nestjs/common';
 import { UsersService } from './users.service';
 import { PrismaService } from '../database/prisma.service';
+import { StripeService } from '../billing/stripe.service';
 import { UserByEmail } from '@ordo-todo/core';
 
 describe('UsersService', () => {
@@ -16,6 +24,13 @@ describe('UsersService', () => {
     delete: jest.fn(),
   };
 
+  const mockStripeSubscriptionsCancel = jest.fn().mockResolvedValue({});
+  const mockStripeService = {
+    getClient: jest.fn(() => ({
+      subscriptions: { cancel: mockStripeSubscriptionsCancel },
+    })),
+  };
+
   const mockPrismaService = {
     user: {
       findUnique: jest.fn(),
@@ -24,6 +39,15 @@ describe('UsersService', () => {
     },
     userPreferences: {
       upsert: jest.fn(),
+    },
+    workspace: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    subscription: {
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
+    attachment: {
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
 
@@ -42,6 +66,10 @@ describe('UsersService', () => {
         {
           provide: ConfigService,
           useValue: { get: jest.fn().mockReturnValue(undefined) },
+        },
+        {
+          provide: StripeService,
+          useValue: mockStripeService,
         },
       ],
     }).compile();
@@ -530,6 +558,8 @@ describe('UsersService', () => {
   });
 
   describe('deleteAccount', () => {
+    const happyUser = { id: 'user-123' };
+
     it('should successfully delete user account', async () => {
       const email = 'test@example.com';
 
@@ -557,6 +587,110 @@ describe('UsersService', () => {
       await expect(service.deleteAccount(email)).rejects.toThrow(
         'User not found',
       );
+    });
+
+    it('refuses (409 + lista) cuando posee workspaces con otros miembros (B1)', async () => {
+      mockUserRepository.findByEmail.mockResolvedValue(happyUser as any);
+      mockPrismaService.workspace.findMany.mockResolvedValue([
+        { id: 'ws-1', name: 'Equipo', _count: { members: 3 } },
+      ]);
+
+      await expect(
+        service.deleteAccount('test@example.com'),
+      ).rejects.toMatchObject({
+        constructor: ConflictException,
+        response: expect.objectContaining({
+          code: 'WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED',
+          workspaces: [{ id: 'ws-1', name: 'Equipo', members: 3 }],
+        }),
+      });
+      expect(mockUserRepository.delete).not.toHaveBeenCalled();
+      expect(mockStripeSubscriptionsCancel).not.toHaveBeenCalled();
+    });
+
+    it('cancels Stripe, borra archivos locales y procede cuando es owner solitario', async () => {
+      const unlinkMock = jest
+        .spyOn(require('fs/promises'), 'unlink')
+        .mockResolvedValue(undefined);
+      mockUserRepository.findByEmail.mockResolvedValue(happyUser as any);
+      mockPrismaService.workspace.findMany.mockResolvedValue([]);
+      mockPrismaService.subscription.findUnique.mockResolvedValue({
+        stripeSubscriptionId: 'sub_stripe_1',
+        status: 'ACTIVE',
+      });
+      mockPrismaService.attachment.findMany.mockResolvedValue([
+        { url: '/uploads/a.png' },
+        { url: 'https://bucket.s3.amazonaws.com/remote.png' }, // S3: no local
+      ]);
+
+      const result = await service.deleteAccount('test@example.com');
+
+      expect(mockStripeSubscriptionsCancel).toHaveBeenCalledWith(
+        'sub_stripe_1',
+      );
+      expect(mockPrismaService.attachment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: [
+              { uploadedById: 'user-123' },
+              { task: { ownerId: 'user-123' } },
+            ],
+          }),
+        }),
+      );
+      expect(unlinkMock).toHaveBeenCalledTimes(1);
+      expect(mockUserRepository.delete).toHaveBeenCalledWith('user-123');
+      expect(result.success).toBe(true);
+
+      unlinkMock.mockRestore();
+    });
+
+    it('procede sin Stripe configurado (getClient 503 = nada que cancelar)', async () => {
+      mockUserRepository.findByEmail.mockResolvedValue(happyUser as any);
+      mockPrismaService.workspace.findMany.mockResolvedValue([]);
+      mockPrismaService.subscription.findUnique.mockResolvedValue({
+        stripeSubscriptionId: 'sub_stripe_1',
+        status: 'ACTIVE',
+      });
+      mockStripeService.getClient.mockImplementation(() => {
+        throw new HttpException('no key', HttpStatus.SERVICE_UNAVAILABLE);
+      });
+
+      const result = await service.deleteAccount('test@example.com');
+
+      expect(mockUserRepository.delete).toHaveBeenCalledWith('user-123');
+      expect(result.success).toBe(true);
+    });
+
+    it('aborta el borrado si la API de Stripe falla (cuenta intacta)', async () => {
+      mockUserRepository.findByEmail.mockResolvedValue(happyUser as any);
+      mockPrismaService.workspace.findMany.mockResolvedValue([]);
+      mockPrismaService.subscription.findUnique.mockResolvedValue({
+        stripeSubscriptionId: 'sub_stripe_1',
+        status: 'ACTIVE',
+      });
+      mockStripeService.getClient.mockImplementation(() => {
+        throw new Error('stripe network error');
+      });
+
+      await expect(service.deleteAccount('test@example.com')).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(mockUserRepository.delete).not.toHaveBeenCalled();
+    });
+
+    it('no toca Stripe para suscripciones ya canceladas', async () => {
+      mockUserRepository.findByEmail.mockResolvedValue(happyUser as any);
+      mockPrismaService.workspace.findMany.mockResolvedValue([]);
+      mockPrismaService.subscription.findUnique.mockResolvedValue({
+        stripeSubscriptionId: 'sub_stripe_1',
+        status: 'CANCELED',
+      });
+
+      await service.deleteAccount('test@example.com');
+
+      expect(mockStripeSubscriptionsCancel).not.toHaveBeenCalled();
+      expect(mockUserRepository.delete).toHaveBeenCalledWith('user-123');
     });
   });
 
