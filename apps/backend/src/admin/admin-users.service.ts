@@ -138,11 +138,16 @@ export class AdminUsersService {
         plan: 'PRO',
         status: 'ACTIVE',
         stripeCurrentPeriodEnd: expiresAt,
+        // Un regalo nunca es una suscripción Stripe: sin esta normalización,
+        // un stripeSubscriptionId stale de historial haría que el regalo con
+        // fecha nunca expirara (plan-limits solo vence regalos sin sub Stripe).
+        stripeSubscriptionId: null,
       },
       update: {
         plan: 'PRO',
         status: 'ACTIVE',
         stripeCurrentPeriodEnd: expiresAt,
+        stripeSubscriptionId: null,
       },
     });
 
