@@ -18,9 +18,14 @@ import {
   webhookRetryDelayMs,
 } from './webhook.constants';
 import type { WebhookEvent, WebhookFetch } from './webhook.constants';
+import {
+  assertSafeWebhookUrl,
+  assertSafeWebhookUrlSyntax,
+} from './webhook-url.util';
 
 const defaultFetch: WebhookFetch = async (url, init) => {
-  const response = await fetch(url, init);
+  await assertSafeWebhookUrl(url, { requireDnsResolution: true });
+  const response = await fetch(url, { ...init, redirect: 'error' });
   return { ok: response.ok, status: response.status };
 };
 
@@ -143,6 +148,7 @@ export class WebhookDispatcherService {
     );
 
     try {
+      assertSafeWebhookUrlSyntax(delivery.subscription.url);
       const response = await this.doFetch(delivery.subscription.url, {
         method: 'POST',
         headers: {

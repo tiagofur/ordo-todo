@@ -92,6 +92,27 @@ describe('WebhooksService', () => {
         mockPrismaService.webhookSubscription.create,
       ).not.toHaveBeenCalled();
     });
+
+    it('should reject localhost and private/metadata IP URLs (SSRF)', async () => {
+      for (const blockedUrl of [
+        'https://localhost/hook',
+        'https://127.0.0.1/hook',
+        'https://169.254.169.254/latest/meta-data/',
+        'https://10.0.0.1/hook',
+        'https://[::1]/hook',
+      ]) {
+        await expect(
+          service.create('user-123', {
+            url: blockedUrl,
+            events: ['task.created'],
+          }),
+        ).rejects.toThrow(BadRequestException);
+      }
+
+      expect(
+        mockPrismaService.webhookSubscription.create,
+      ).not.toHaveBeenCalled();
+    });
   });
 
   describe('list and remove', () => {
