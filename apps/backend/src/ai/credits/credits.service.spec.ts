@@ -11,7 +11,11 @@ describe('CreditsService (ODD 004 S6)', () => {
     create: jest.fn(),
     update: jest.fn(),
   };
-  const mockEvent = { create: jest.fn(), findMany: jest.fn() };
+  const mockEvent = {
+    create: jest.fn(),
+    findMany: jest.fn(),
+    findFirst: jest.fn(),
+  };
   const mockPrisma = {
     aiCreditAccount: mockAccount,
     aiUsageEvent: mockEvent,
@@ -189,6 +193,55 @@ describe('CreditsService (ODD 004 S6)', () => {
       expect(mockEvent.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ take: 50 }),
       );
+    });
+  });
+
+  describe('refillMonthly (B6 — invoice.paid)', () => {
+    it('grants the amount and logs a refill event naming the invoice', async () => {
+      mockAccount.findUnique.mockResolvedValueOnce(null); // ensureAccount crea trial
+      mockAccount.create.mockResolvedValue({ id: 'a1', balance: 100 });
+      mockAccount.update.mockResolvedValue({ balance: 600 });
+      mockEvent.findFirst.mockResolvedValue(null); // sin refill previo
+
+      const result = await service.refillMonthly('u1', 500, 'in_1');
+
+      expect(result.balance).toBe(600);
+      expect(mockAccount.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { balance: { increment: 500 } },
+        }),
+      );
+      expect(mockEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          kind: 'refill',
+          cost: 500,
+          detail: expect.stringContaining('in_1'),
+        }),
+      });
+    });
+
+    it('rolls back and returns the real balance when the invoice was already refilled', async () => {
+      mockAccount.findUnique
+        .mockResolvedValueOnce({ id: 'a1', balance: 600 }) // ensureAccount
+        .mockResolvedValueOnce({ balance: 600 }); // balance fresco tras rollback
+      mockAccount.update.mockResolvedValue({ balance: 1100 }); // se revierte en la tx real
+      mockEvent.findFirst.mockResolvedValue({ id: 'evt-previo' }); // duplicado
+
+      const result = await service.refillMonthly('u1', 500, 'in_1');
+
+      expect(result.balance).toBe(600); // NO acumuló 1100
+      expect(mockEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('ignores non-positive amounts without touching anything', async () => {
+      mockAccount.findUnique.mockResolvedValue({ id: 'a1', balance: 42 });
+      mockEvent.findMany.mockResolvedValue([]);
+
+      const result = await service.refillMonthly('u1', 0, 'in_x');
+
+      expect(result.balance).toBe(42);
+      expect(mockAccount.update).not.toHaveBeenCalled();
+      expect(mockEvent.create).not.toHaveBeenCalled();
     });
   });
 });

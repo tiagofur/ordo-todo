@@ -209,10 +209,10 @@ export class BillingWebhookService {
   /**
    * Monthly AI-credit refill (ODD 012 T4, cierra el hallazgo B6 de la
    * auditoría de producción): cada invoice.paid de una suscripción Pro/Team
-   * otorga los aiCreditsPerMonth del plan. Idempotencia por invoice: el
-   * ledger dedupe retries del mismo event.id, y el guard de abajo evita el
-   * doble otorgado si Stripe entregara dos eventos distintos por la misma
-   * invoice.
+   * otorga los aiCreditsPerMonth del plan. Idempotencia por invoice en dos
+   * capas: el ledger dedupea retries del mismo event.id, este guard filtra
+   * entregas secuenciales repetidas, y refillMonthly garantiza la
+   * atomicidad (rollback del incremento duplicado) bajo concurrencia real.
    */
   private async handleInvoicePaid(invoice: Stripe.Invoice): Promise<void> {
     const customerId =
