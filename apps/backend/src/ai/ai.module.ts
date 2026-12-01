@@ -40,6 +40,7 @@ import { SchedulingModule } from '../scheduling/scheduling.module';
     BurnoutPreventionService,
     EmbeddingIndexerService,
     LLM_PROVIDER,
+    CreditsService,
   ],
 })
 export class AIModule {}

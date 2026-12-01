@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AIModule } from '../ai/ai.module';
 import { BillingConfig } from './billing.config';
 import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
@@ -8,6 +9,7 @@ import { BillingWebhookService } from './billing-webhook.service';
 import { StripeService } from './stripe.service';
 
 @Module({
+  imports: [AIModule],
   controllers: [BillingController],
   providers: [
     BillingConfig,
@@ -17,6 +19,11 @@ import { StripeService } from './stripe.service';
     PlanLimitsService,
     PlanLifecycleService,
   ],
-  exports: [BillingService, PlanLimitsService, PlanLifecycleService],
+  exports: [
+    BillingService,
+    PlanLimitsService,
+    PlanLifecycleService,
+    StripeService,
+  ],
 })
 export class BillingModule {}

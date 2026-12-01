@@ -36,6 +36,14 @@ export interface UsageSummary {
  * Accounts are created lazily with the trial on first chargeable use —
  * existing users get the trial automatically, no backfill needed.
  */
+/** Marcador interno: rollback del incremento duplicado dentro de la tx. */
+class DuplicateRefillError extends Error {
+  constructor(invoiceId: string) {
+    super(`Refill duplicado para invoice ${invoiceId}`);
+    this.name = 'DuplicateRefillError';
+  }
+}
+
 @Injectable()
 export class CreditsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -128,6 +136,67 @@ export class CreditsService {
       return updated.balance;
     });
     return { balance };
+  }
+
+  /**
+   * Monthly refill on invoice.paid (ODD 012 T4 / B6). Idempotente por
+   * invoice incluso bajo entregas concurrentes: el incremento toma el row
+   * lock de la cuenta y ANTES de confirmar se busca un evento 'refill'
+   * previo de la misma invoice; si existe, se lanza para hacer ROLLBACK del
+   * incremento duplicado. El ledger de webhooks dedupea retries del mismo
+   * event.id; esto cubre además eventos distintos para la misma invoice.
+   */
+  async refillMonthly(
+    userId: string,
+    amount: number,
+    invoiceId: string,
+  ): Promise<{ balance: number }> {
+    if (!Number.isInteger(amount) || amount <= 0) {
+      return this.getUsage(userId).then((u) => ({ balance: u.balance }));
+    }
+    const account = await this.ensureAccount(userId);
+    try {
+      const balance = await this.prisma.$transaction(async (tx: never) => {
+        const client = tx as unknown as PrismaService;
+        // El UPDATE adquiere el row lock: dos entregas concurrentes serializan
+        // aquí, y la segunda detecta el evento de la primera y revierte.
+        const updated = await client.aiCreditAccount.update({
+          where: { id: account.id },
+          data: { balance: { increment: amount } },
+        });
+        const duplicate = await client.aiUsageEvent.findFirst({
+          where: {
+            accountId: account.id,
+            kind: 'refill',
+            detail: { contains: invoiceId },
+          },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw new DuplicateRefillError(invoiceId);
+        }
+        await client.aiUsageEvent.create({
+          data: {
+            accountId: account.id,
+            kind: 'refill',
+            cost: amount,
+            balance: updated.balance,
+            detail: `Recarga mensual del plan (invoice ${invoiceId}).`,
+          },
+        });
+        return updated.balance;
+      });
+      return { balance };
+    } catch (error) {
+      if (error instanceof DuplicateRefillError) {
+        const fresh = await this.prisma.aiCreditAccount.findUnique({
+          where: { userId },
+          select: { balance: true },
+        });
+        return { balance: fresh?.balance ?? 0 };
+      }
+      throw error;
+    }
   }
 
   async getUsage(userId: string): Promise<UsageSummary> {

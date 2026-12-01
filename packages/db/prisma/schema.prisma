@@ -1542,7 +1542,7 @@ model AiUsageEvent {
   id        String          @id @default(cuid())
   accountId String
   account   AiCreditAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  kind      String // 'ask' | 'tool' | 'report' | 'recharge' | 'trial_grant'
+  kind      String // 'ask' | 'tool' | 'report' | 'recharge' | 'refill' | 'trial_grant'
   cost      Int // negative for charges, positive for grants/recharges
   balance   Int // balance AFTER this event
   detail    String?         @db.Text
