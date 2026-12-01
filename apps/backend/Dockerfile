@@ -28,7 +28,7 @@ COPY packages/db/prisma ./packages/db/prisma
 COPY packages/db/prisma.config.ts ./packages/db/
 
 # Install all dependencies (ignore scripts, we'll generate Prisma client later)
-RUN npm ci --legacy-peer-deps --ignore-scripts
+RUN npm ci --ignore-scripts
 RUN cd packages/db && DATABASE_URL=postgresql://localhost npx prisma generate --schema=prisma/schema.prisma
 
 # =============================================================================
@@ -42,7 +42,7 @@ RUN cd packages/db && DATABASE_URL=postgresql://localhost npx prisma generate --
 FROM deps AS prod-deps
 # --ignore-scripts like the deps install: prune must not execute
 # lifecycle hooks (e.g. packages/db's prisma generate) mid-prune.
-RUN npm prune --omit=dev --legacy-peer-deps --ignore-scripts
+RUN npm prune --omit=dev --ignore-scripts
 
 # =============================================================================
 # Stage 2: Development
