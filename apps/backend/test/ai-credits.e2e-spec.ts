@@ -4,6 +4,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/database/prisma.service';
 import { JwtService } from '@nestjs/jwt';
+import { GeminiAIService } from '../src/ai/gemini-ai.service';
 import { createTestUser, cleanupTestData, generateAuthToken } from './helpers';
 
 /**
@@ -12,10 +13,24 @@ import { createTestUser, cleanupTestData, generateAuthToken } from './helpers';
  * Contract: trial 100 on first use → drain to 0 → 402 with an actionable
  * message (no raw error text) → admin recharge → works again.
  *
- * Ask is charged but LLM-free here: without GEMINI_API_KEY the provider
- * throws 503 AFTER the charge, so the suite drains via repeated daily
- * reports instead (mock path, deterministic) and asserts 402 on ask too.
+ * Gemini is stubbed with a deterministic successful report: credits charge
+ * only AFTER a successful AI call (since ODD 026 the mock fallback is gone —
+ * a failed/unconfigured AI returns 503 without charging), so the drain
+ * vehicle needs the stub to be both chargeable and deterministic.
  */
+const geminiStub = {
+  isAvailable: () => true,
+  generate: async () => '{}',
+  generateProductivityReport: async () => ({
+    summary: 'stub summary',
+    strengths: ['s1'],
+    weaknesses: ['w1'],
+    recommendations: ['r1'],
+    patterns: ['p1'],
+    productivityScore: 70,
+  }),
+};
+
 describe('AI Credits (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -33,7 +48,10 @@ describe('AI Credits (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(GeminiAIService)
+      .useValue(geminiStub)
+      .compile();
 
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(

@@ -3,6 +3,7 @@ import {
   Logger,
   ServiceUnavailableException,
   BadRequestException,
+  HttpException,
 } from '@nestjs/common';
 import { GoogleGenAI } from '@google/genai';
 import { ConfigService } from '@nestjs/config';
@@ -911,7 +912,7 @@ Responde SOLO con este JSON exacto:
     const modelName = this.getModelName(complexity);
 
     if (!this.ai) {
-      return this.getMockReport(context.scope);
+      throw new ServiceUnavailableException('AI service is not configured');
     }
 
     try {
@@ -938,7 +939,12 @@ Responde SOLO con este JSON exacto:
       throw new BadRequestException('Failed to parse AI response');
     } catch (error) {
       this.logger.error('Failed to generate productivity report', error);
-      return this.getMockReport(context.scope);
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw new ServiceUnavailableException(
+        'AI productivity report generation failed',
+      );
     }
   }
 
@@ -1071,26 +1077,6 @@ Be specific, actionable, and positive. Focus on helping the user improve. Use Sp
         reasoning: 'Fallo en servicio de IA, usando promedio histórico.',
       };
     }
-  }
-
-  /**
-   * Fallback mock report when Gemini is not available
-   */
-  private getMockReport(scope: string): ProductivityReportData {
-    return {
-      summary: `Reporte ${scope} generado en modo de desarrollo. Configura GEMINI_API_KEY para obtener insights reales de IA.`,
-      strengths: [
-        'Mantuviste un ritmo constante de trabajo',
-        'Completaste varias sesiones exitosamente',
-      ],
-      weaknesses: ['Se detectaron algunas interrupciones en tus sesiones'],
-      recommendations: [
-        'Intenta reducir las pausas durante las sesiones de trabajo',
-        'Programa tus tareas más importantes durante tus horas pico',
-      ],
-      patterns: ['Trabajas mejor en bloques de 25-30 minutos'],
-      productivityScore: 70,
-    };
   }
 
   /**
