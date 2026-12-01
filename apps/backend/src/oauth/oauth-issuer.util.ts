@@ -16,13 +16,15 @@ export function resolveOAuthPublicUrl(
   req: Request,
   config?: Pick<ConfigService, 'get'>,
 ): string {
+  const clean = (value?: string): string | undefined => {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : undefined;
+  };
   const raw =
-    config?.get<string>('OAUTH_PUBLIC_URL') || config?.get<string>('API_URL');
-  if (raw && raw.trim()) {
-    return raw
-      .trim()
-      .replace(/\/+$/, '')
-      .replace(/\/api\/v1$/i, '');
+    clean(config?.get<string>('OAUTH_PUBLIC_URL')) ??
+    clean(config?.get<string>('API_URL'));
+  if (raw) {
+    return raw.replace(/\/+$/, '').replace(/\/api\/v1$/i, '');
   }
   const proto = req.protocol ?? 'https';
   const host = req.get?.('host') ?? '';

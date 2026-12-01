@@ -104,6 +104,8 @@ services:
       CORS_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       FRONTEND_URL: ${FRONTEND_URL:-https://${DOMAIN}}
+      API_URL: ${API_URL:-https://api.${DOMAIN}}
+      OAUTH_PUBLIC_URL: ${OAUTH_PUBLIC_URL:-}
       REGISTRATION_MODE: ${REGISTRATION_MODE:-invite-only}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       # Without SMTP (or RESEND_API_KEY) the email service runs in mock mode and

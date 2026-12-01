@@ -50,6 +50,17 @@ describe('resolveOAuthPublicUrl (#394)', () => {
     );
   });
 
+  it('si OAUTH_PUBLIC_URL tiene solo espacios, cae a API_URL válida', () => {
+    const env = makeConfig({
+      OAUTH_PUBLIC_URL: '   ',
+      API_URL: 'https://api.ordotodo.app',
+    });
+
+    expect(resolveOAuthPublicUrl(makeReq('evil.host.example'), env)).toBe(
+      'https://api.ordotodo.app',
+    );
+  });
+
   it('env vacía o solo espacios también cae al request', () => {
     const env = makeConfig({ OAUTH_PUBLIC_URL: '   ', API_URL: '  ' });
 
