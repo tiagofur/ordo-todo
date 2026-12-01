@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { APP_URL } from '@/lib/app-url';
+import { API_URL, APP_URL } from '@/lib/app-url';
 
 interface User {
   id: string;
@@ -55,8 +55,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const fetchUserInfo = async (token: string) => {
+    if (!API_URL) {
+      setIsLoading(false);
+      return;
+    }
     try {
-      const res = await fetch(`${APP_URL}/api/v1/users/me/profile`, {
+      const res = await fetch(`${API_URL}/api/v1/users/me/profile`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -68,8 +72,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           image: userData.image,
           subscriptionTier: userData.subscription?.tier || 'FREE',
         });
-      } else {
-        // Token invalid, remove it
+      } else if (res.status === 401 || res.status === 403) {
+        // Token rejected by API — remove it
         localStorage.removeItem('ordo_token');
       }
     } catch (error) {

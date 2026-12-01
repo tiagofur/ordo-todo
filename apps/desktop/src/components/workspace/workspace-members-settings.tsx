@@ -69,7 +69,8 @@ export function WorkspaceMembersSettings({ workspaceId, owner }: WorkspaceMember
     return mine?.role === "ADMIN" || mine?.role === "OWNER";
   })();
   
-  const locale = i18n.language === 'es' ? es : i18n.language === 'pt-BR' ? ptBR : enUS;
+  const lang = (i18n.language || 'en').toLowerCase();
+  const locale = lang === 'es' ? es : lang === 'pt-br' ? ptBR : enUS;
 
   const getRoleLabel = (role: string): string => {
     const key = role.toLowerCase() as "owner" | "admin" | "member" | "viewer";

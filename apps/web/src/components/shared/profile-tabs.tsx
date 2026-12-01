@@ -111,7 +111,6 @@ export function ProfileTabs({
 
       <Tabs.Content value="security" className="mt-2">
         <ProfileSecurityTab
-          sessionUser={sessionUser}
           onOpenChangePassword={() => setIsChangePasswordOpen(true)}
         />
       </Tabs.Content>

@@ -90,9 +90,7 @@ export function useAmbientAudio(options: UseAmbientAudioOptions = {}) {
         audioRef.current = null;
       }
       const synth = getAmbientSynthesizer();
-      if (synth.isPlaying()) {
-        void synth.stop(200);
-      }
+      synth.dispose();
     };
   }, []);
 
