@@ -105,4 +105,39 @@ describe('ProtectedRoute with expired tokens', () => {
       delete storage.removeRefreshToken;
     }
   });
+
+  it('activates auth check when only non-secret ordo_has_session hint is set (native Tauri mode)', async () => {
+    localStorage.clear();
+    localStorage.setItem('ordo_has_session', '1');
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider
+          platform="desktop"
+          apiClient={sharedApiClient}
+          queryClient={queryClient}
+        >
+          <MemoryRouter initialEntries={['/dashboard']}>
+            <Routes>
+              <Route element={<ProtectedRoute />}>
+                <Route path="/dashboard" element={<div>Dashboard</div>} />
+              </Route>
+              <Route path="/auth" element={<div>Login page</div>} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.getByText('Login page')).toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
+    expect(localStorage.getItem('ordo_has_session')).toBeNull();
+  });
 });

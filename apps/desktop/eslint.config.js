@@ -58,7 +58,6 @@ export default [
       "src/hooks/use-quick-actions.test.ts",
       "src/hooks/use-task-navigation.ts",
       "src/hooks/useAutoLaunch.ts",
-      "src/hooks/useAutoUpdater.ts",
       "src/hooks/useDeepLinks.ts",
       "src/hooks/useReducedMotion.ts",
       "src/hooks/useTimerWindow.ts",
