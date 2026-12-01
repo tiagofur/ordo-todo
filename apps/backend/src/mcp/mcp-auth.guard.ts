@@ -5,8 +5,10 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { OAuthGuard } from '../oauth/oauth.guard';
+import { resolveOAuthPublicUrl } from '../oauth/oauth-issuer.util';
 import { ApiTokenGuard } from '../api-tokens/api-token.guard';
 import { MCP_SCOPES_KEY } from './mcp-scopes.decorator';
 import { MCP_RESOURCE_SCOPES } from './mcp-metadata.service';
@@ -27,6 +29,7 @@ export class McpAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly oAuthGuard: OAuthGuard,
     private readonly apiTokenGuard: ApiTokenGuard,
+    private readonly config: ConfigService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -41,12 +44,12 @@ export class McpAuthGuard implements CanActivate {
       // when they don't probe the well-known path up front. The `scope`
       // attribute is what Claude requests on /authorize — keep it to the
       // scopes the MCP tools actually use (admin:webhooks is PAT-only).
-      const host = request.get?.('host') ?? '';
-      const proto = request.protocol ?? 'https';
+      // El issuer va anclado a OAUTH_PUBLIC_URL cuando está configurada
+      // (#394) para que un Host manipulado no reescriba la metadata.
       const response = http.getResponse();
       response.header?.(
         'WWW-Authenticate',
-        `Bearer resource_metadata="${proto}://${host}/.well-known/oauth-protected-resource", scope="${MCP_RESOURCE_SCOPES.join(' ')}"`,
+        `Bearer resource_metadata="${resolveOAuthPublicUrl(request, this.config)}/.well-known/oauth-protected-resource", scope="${MCP_RESOURCE_SCOPES.join(' ')}"`,
       );
       throw new UnauthorizedException('Missing bearer token');
     }

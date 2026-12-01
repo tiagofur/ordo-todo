@@ -29,6 +29,7 @@ describe('McpAuthGuard', () => {
     mockReflector as unknown as Reflector,
     oAuthGuard,
     patGuard,
+    { get: () => undefined } as never,
   );
 
   const userRow = {

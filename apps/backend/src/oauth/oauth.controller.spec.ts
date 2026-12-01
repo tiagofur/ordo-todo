@@ -5,6 +5,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { OAuthController } from './oauth.controller';
 import { OAuthService } from './oauth.service';
 import { OAuthGuard } from './oauth.guard';
@@ -47,7 +48,10 @@ describe('OAuthController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [OAuthController],
-      providers: [{ provide: OAuthService, useValue: mockOAuthService }],
+      providers: [
+        { provide: OAuthService, useValue: mockOAuthService },
+        { provide: ConfigService, useValue: { get: () => undefined } },
+      ],
     })
       .overrideGuard(OAuthGuard)
       .useValue({ canActivate: () => true })

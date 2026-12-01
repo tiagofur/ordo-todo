@@ -140,6 +140,10 @@ export class EnvironmentVariables {
   @IsOptional()
   API_URL?: string;
 
+  @IsUrl({ require_tld: false, require_protocol: true })
+  @IsOptional()
+  OAUTH_PUBLIC_URL?: string;
+
   @IsString()
   @IsOptional()
   TZ?: string;
