@@ -16,7 +16,7 @@ import { motion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
 import { API_CONFIG } from "@/config";
 import { resolvePostLoginTarget } from "@/lib/post-login-target";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { cn, GithubIcon } from "@ordo-todo/ui";
 import { AuthLocaleSwitcher } from "@/components/auth/auth-locale-switcher";
 
@@ -55,6 +55,10 @@ export default function SignInPage() {
 
 function SignInForm() {
   const t = useTranslations("Auth.login");
+  const locale = useLocale();
+  const marketingUrl = (
+    process.env.NEXT_PUBLIC_MARKETING_URL || "https://ordotodo.com"
+  ).replace(/\/$/, "");
   const { login, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -392,13 +396,23 @@ function SignInForm() {
         {/* Footer */}
         <p className="mt-6 text-center text-xs text-muted-foreground">
           {t("termsPrefix")}{" "}
-          <Link href="/terms" className="underline hover:text-foreground">
+          <a
+            href={`${marketingUrl}/${locale}/terms`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-foreground"
+          >
             {t("terms")}
-          </Link>{" "}
+          </a>{" "}
           {t("termsAnd")}{" "}
-          <Link href="/privacy" className="underline hover:text-foreground">
+          <a
+            href={`${marketingUrl}/${locale}/privacy`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-foreground"
+          >
             {t("privacy")}
-          </Link>
+          </a>
         </p>
         <div className="mt-4">
           <AuthLocaleSwitcher />

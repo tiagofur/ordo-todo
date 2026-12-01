@@ -59,14 +59,14 @@ docker run --name ordo-postgres \
 cp apps/web/.env.example apps/web/.env.local
 cp apps/backend/.env.example apps/backend/.env
 
-# 6. Push database schema
-cd apps/web && npx prisma db push && npx prisma generate && cd ../..
+# 6. Apply database migrations & generate Prisma client
+cd packages/db && npx prisma migrate deploy && npx prisma generate && cd ../..
 
 # 7. Start development
 npm run dev
 ```
 
-Visit [http://localhost:3100](http://localhost:3100) (Web) and [http://localhost:3200](http://localhost:3200) (API)
+Visit [http://localhost:3100](http://localhost:3100) (Web) and [http://localhost:3101](http://localhost:3101) (API)
 
 ### Create a forked repository (`ordo-todo-creators`)
 
@@ -143,7 +143,7 @@ Features:
 
 ```bash
 npm run dev --filter=@ordo-todo/backend
-# API at http://localhost:3200
+# API at http://localhost:3101
 ```
 
 Features:
@@ -218,7 +218,7 @@ Complete guide to master Ordo-Todo:
 
 ```bash
 # Start the backend and visit
-http://localhost:3200/api/docs
+http://localhost:3101/api/docs
 ```
 
 ---

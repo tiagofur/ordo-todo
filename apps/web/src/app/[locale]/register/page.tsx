@@ -18,7 +18,7 @@ import {
   Ticket,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@ordo-todo/auth-provider";
 import { UsernameInput, GithubIcon as Github, ChromeIcon as Chrome } from "@ordo-todo/ui";
 import {
@@ -72,6 +72,10 @@ function SignUpForm() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const t = useTranslations("Auth.register");
   const tInvite = useTranslations("RegisterInvite");
+  const locale = useLocale();
+  const marketingUrl = (
+    process.env.NEXT_PUBLIC_MARKETING_URL || "https://ordotodo.com"
+  ).replace(/\/$/, "");
   const [formData, setFormData] = useState({
     name: "",
     username: "",
@@ -693,13 +697,23 @@ function SignUpForm() {
         {/* Footer */}
         <p className="mt-6 text-center text-xs text-muted-foreground">
           {t("termsPrefix")}{" "}
-          <Link href="/terms" className="underline hover:text-foreground">
+          <a
+            href={`${marketingUrl}/${locale}/terms`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-foreground"
+          >
             {t("terms")}
-          </Link>{" "}
+          </a>{" "}
           {t("termsAnd")}{" "}
-          <Link href="/privacy" className="underline hover:text-foreground">
+          <a
+            href={`${marketingUrl}/${locale}/privacy`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-foreground"
+          >
             {t("privacy")}
-          </Link>
+          </a>
         </p>
         <div className="mt-4">
           <AuthLocaleSwitcher />
