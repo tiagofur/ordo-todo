@@ -26,10 +26,16 @@ export class StartTimerUseCase {
 
         const createdSession = await this.timerRepository.create(session);
 
-        // Update task status to IN_PROGRESS if it's a WORK session and taskId is provided
+        // Update task status to IN_PROGRESS if it's a WORK session and taskId is provided.
+        // Solo owner/assignee pueden mutar el status: un VIEWER del workspace
+        // puede trackear tiempo (dato personal) pero no escribir en la tarea ajena.
         if (type === "WORK" && taskId) {
             const task = await this.taskRepository.findById(taskId);
-            if (task && task.props.status === "TODO") {
+            const canMutateStatus =
+                task &&
+                (task.props.ownerId === userId ||
+                    task.props.assigneeId === userId);
+            if (canMutateStatus && task.props.status === "TODO") {
                 const updatedTask = task.updateStatus("IN_PROGRESS");
                 await this.taskRepository.update(updatedTask);
             }
