@@ -29,6 +29,8 @@ export class SmartNotificationsService {
 
     const tasks = await this.prisma.task.findMany({
       where: {
+        isDeleted: false,
+        OR: [{ projectId: null }, { project: { isDeleted: false } }],
         dueDate: {
           gte: now,
           lte: oneHourLater,
@@ -105,26 +107,28 @@ export class SmartNotificationsService {
     const now = new Date();
     const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
 
-    // Get all sessions and filter for long active work sessions
-    // Note: TimerRepository doesn't have a direct method for this query,
-    // so we get all recent sessions and filter
-    const sessions = await this.timerRepository.findByUserIdAndDateRange(
-      'system', // Dummy userId, we'll filter by results
-      twoHoursAgo,
-      now,
-    );
+    const activeSessions = await this.prisma.timeSession.findMany({
+      where: {
+        type: 'WORK',
+        endedAt: null,
+        startedAt: {
+          lte: twoHoursAgo,
+        },
+      },
+    });
 
-    const longSessions = sessions.filter(
-      (s) =>
-        s.props.type === 'WORK' &&
-        s.props.startedAt <= twoHoursAgo &&
-        !s.props.endedAt,
-    );
+    const longSessions = activeSessions.filter((session) => {
+      const pauses = Array.isArray(session.pauseData)
+        ? (session.pauseData as Array<{ endedAt?: unknown }>)
+        : [];
+      const isCurrentlyPaused = pauses.some((p) => !p?.endedAt);
+      return !isCurrentlyPaused;
+    });
 
     for (const session of longSessions) {
       const existing = await this.prisma.notification.findFirst({
         where: {
-          userId: session.props.userId,
+          userId: session.userId,
           type: 'SYSTEM',
           title: 'Tiempo de descanso',
           createdAt: {
@@ -135,14 +139,14 @@ export class SmartNotificationsService {
 
       if (!existing) {
         await this.notificationsService.create({
-          userId: session.props.userId,
+          userId: session.userId,
           type: 'SYSTEM',
           title: 'Tiempo de descanso',
           message:
             'Has estado trabajando por más de 2 horas. Considera tomar un descanso.',
           metadata: { sessionId: session.id },
         });
-        this.logger.log(`Sent break reminder to user ${session.props.userId}`);
+        this.logger.log(`Sent break reminder to user ${session.userId}`);
       }
     }
   }
@@ -184,6 +188,7 @@ export class SmartNotificationsService {
       const tasksCreatedToday = await this.prisma.task.count({
         where: {
           ownerId: user.id,
+          isDeleted: false,
           createdAt: {
             gte: today,
           },

@@ -7,7 +7,8 @@ describe('SmartNotificationsService crons (ODD 027 T7)', () => {
   let service: SmartNotificationsService;
   let prisma: {
     user: { findMany: jest.Mock };
-    task: { count: jest.Mock };
+    task: { count: jest.Mock; findMany: jest.Mock };
+    timeSession: { findMany: jest.Mock };
     notification: { findFirst: jest.Mock; create: jest.Mock };
   };
   let notificationsService: { create: jest.Mock };
@@ -19,7 +20,13 @@ describe('SmartNotificationsService crons (ODD 027 T7)', () => {
           Promise.resolve(args?.cursor ? [] : [{ id: 'user-1' }]),
         ),
       },
-      task: { count: jest.fn().mockResolvedValue(0) },
+      task: {
+        count: jest.fn().mockResolvedValue(0),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      timeSession: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       notification: {
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn(),
@@ -63,5 +70,59 @@ describe('SmartNotificationsService crons (ODD 027 T7)', () => {
     await service.sendDailyPlanningReminder();
 
     expect(notificationsService.create).not.toHaveBeenCalled();
+  });
+
+  it('checkUpcomingTasks excludes soft-deleted tasks and deleted projects', async () => {
+    await service.checkUpcomingTasks();
+
+    expect(prisma.task.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          isDeleted: false,
+          OR: [{ projectId: null }, { project: { isDeleted: false } }],
+        }),
+      }),
+    );
+  });
+
+  it('checkLongWorkSessions queries real active sessions >2h and skips paused ones', async () => {
+    const threeHoursAgo = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    prisma.timeSession.findMany.mockResolvedValue([
+      {
+        id: 'sess-active',
+        userId: 'user-active',
+        type: 'WORK',
+        startedAt: threeHoursAgo,
+        endedAt: null,
+        pauseData: [],
+      },
+      {
+        id: 'sess-paused',
+        userId: 'user-paused',
+        type: 'WORK',
+        startedAt: threeHoursAgo,
+        endedAt: null,
+        pauseData: [{ startedAt: new Date().toISOString() }],
+      },
+    ]);
+
+    await service.checkLongWorkSessions();
+
+    expect(prisma.timeSession.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          type: 'WORK',
+          endedAt: null,
+          startedAt: { lte: expect.any(Date) },
+        }),
+      }),
+    );
+    expect(notificationsService.create).toHaveBeenCalledTimes(1);
+    expect(notificationsService.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-active',
+        title: 'Tiempo de descanso',
+      }),
+    );
   });
 });

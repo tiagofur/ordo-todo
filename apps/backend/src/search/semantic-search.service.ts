@@ -338,6 +338,32 @@ Responde ÚNICAMENTE con JSON:
     return filters;
   }
 
+  private buildTaskVisibilityFilter(userId: string) {
+    return {
+      isDeleted: false,
+      AND: [
+        {
+          OR: [{ projectId: null }, { project: { isDeleted: false } }],
+        },
+        {
+          OR: [
+            { ownerId: userId },
+            { assigneeId: userId },
+            {
+              project: {
+                isDeleted: false,
+                workspace: {
+                  isDeleted: false,
+                  OR: [{ ownerId: userId }, { members: { some: { userId } } }],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    };
+  }
+
   /**
    * Search tasks
    */
@@ -352,24 +378,27 @@ Responde ÚNICAMENTE con JSON:
     // Build OR conditions for keyword search
     const keywordConditions =
       keywords.length > 0
-        ? {
-            OR: keywords.flatMap((keyword) => [
-              { title: { contains: keyword, mode: 'insensitive' as const } },
-              {
-                description: {
-                  contains: keyword,
-                  mode: 'insensitive' as const,
+        ? [
+            {
+              OR: keywords.flatMap((keyword) => [
+                { title: { contains: keyword, mode: 'insensitive' as const } },
+                {
+                  description: {
+                    contains: keyword,
+                    mode: 'insensitive' as const,
+                  },
                 },
-              },
-            ]),
-          }
-        : {};
+              ]),
+            },
+          ]
+        : [];
 
+    const visibility = this.buildTaskVisibilityFilter(userId);
     const tasks = await this.prisma.task.findMany({
       where: {
-        ownerId: userId,
+        isDeleted: false,
         ...filters,
-        ...keywordConditions,
+        AND: [...visibility.AND, ...keywordConditions],
       },
       include: {
         project: { select: { name: true } },
@@ -420,27 +449,38 @@ Responde ÚNICAMENTE con JSON:
 
     const keywordConditions =
       keywords.length > 0
-        ? {
-            OR: keywords.flatMap((keyword) => [
-              { name: { contains: keyword, mode: 'insensitive' as const } },
-              {
-                description: {
-                  contains: keyword,
-                  mode: 'insensitive' as const,
+        ? [
+            {
+              OR: keywords.flatMap((keyword) => [
+                { name: { contains: keyword, mode: 'insensitive' as const } },
+                {
+                  description: {
+                    contains: keyword,
+                    mode: 'insensitive' as const,
+                  },
                 },
-              },
-            ]),
-          }
-        : {};
+              ]),
+            },
+          ]
+        : [];
 
     const projects = await this.prisma.project.findMany({
       where: {
-        workspace: {
-          members: {
-            some: { userId },
+        isDeleted: false,
+        AND: [
+          {
+            OR: [
+              { ownerId: userId },
+              {
+                workspace: {
+                  isDeleted: false,
+                  OR: [{ ownerId: userId }, { members: { some: { userId } } }],
+                },
+              },
+            ],
           },
-        },
-        ...keywordConditions,
+          ...keywordConditions,
+        ],
       },
       take: options.limit || 10,
       orderBy: { createdAt: 'desc' },
@@ -610,7 +650,8 @@ Responde ÚNICAMENTE con JSON:
    * Highlight a keyword in text (for display)
    */
   private highlightKeyword(text: string, keyword: string): string {
-    const regex = new RegExp(`(${keyword})`, 'gi');
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(${escaped})`, 'gi');
     return text.replace(regex, '**$1**');
   }
 
@@ -625,10 +666,11 @@ Responde ÚNICAMENTE con JSON:
 
     const suggestions: string[] = [];
 
-    // Get recent task titles that match
+    // Get recent task titles that match (excluding trash, including assigned/shared)
+    const visibility = this.buildTaskVisibilityFilter(userId);
     const tasks = await this.prisma.task.findMany({
       where: {
-        ownerId: userId,
+        ...visibility,
         title: { contains: partialQuery, mode: 'insensitive' },
       },
       select: { title: true },
@@ -668,25 +710,26 @@ Responde ÚNICAMENTE con JSON:
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
+    const taskScope = this.buildTaskVisibilityFilter(userId);
     const [totalTasks, pendingTasks, overdueTasks, completedToday] =
       await Promise.all([
-        this.prisma.task.count({ where: { ownerId: userId } }),
+        this.prisma.task.count({ where: taskScope }),
         this.prisma.task.count({
           where: {
-            ownerId: userId,
+            ...taskScope,
             status: { notIn: ['COMPLETED', 'CANCELLED'] },
           },
         }),
         this.prisma.task.count({
           where: {
-            ownerId: userId,
+            ...taskScope,
             status: { notIn: ['COMPLETED', 'CANCELLED'] },
             dueDate: { lt: today },
           },
         }),
         this.prisma.task.count({
           where: {
-            ownerId: userId,
+            ...taskScope,
             status: 'COMPLETED',
             completedAt: { gte: today },
           },
