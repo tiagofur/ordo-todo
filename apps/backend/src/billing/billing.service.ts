@@ -115,6 +115,7 @@ export class BillingService {
       SubscriptionStatus.ACTIVE,
       SubscriptionStatus.TRIALING,
       SubscriptionStatus.PAST_DUE,
+      SubscriptionStatus.UNPAID,
     ];
     if (
       user.subscription &&

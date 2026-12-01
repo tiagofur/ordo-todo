@@ -36,6 +36,7 @@ import {
 import { apiClient } from "@/lib/api-client";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { SessionsManager } from "../settings/SessionsManager";
+import { BillingSection } from "../settings/billing-section";
 import { useUsernameValidation } from "@ordo-todo/hooks";
 import {
   cn,
@@ -406,15 +407,6 @@ export function ProfileTabs({
   const getInitials = (name: string | null | undefined) => {
     if (!name) return "U";
     return name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
-  };
-
-  const getPlanBadgeColor = (plan: string) => {
-    switch (plan) {
-      case "PRO": return "bg-gradient-to-r from-purple-500 to-pink-500 text-white";
-      case "TEAM": return "bg-gradient-to-r from-blue-500 to-cyan-500 text-white";
-      case "ENTERPRISE": return "bg-gradient-to-r from-amber-500 to-orange-500 text-white";
-      default: return "bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300";
-    }
   };
 
   const handleCopyProfileUrl = () => {
@@ -1225,65 +1217,7 @@ export function ProfileTabs({
 
       {/* Subscription Tab */}
       <TabsContent value="subscription" className="mt-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CreditCard className="h-5 w-5" />
-              Subscription & Billing
-            </CardTitle>
-            <CardDescription>Manage your subscription and billing details</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* Current Plan */}
-            <div className="p-6 border rounded-lg bg-gradient-to-br from-background to-muted">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="text-lg font-semibold">Current Plan</h3>
-                  <Badge className={getPlanBadgeColor(profile?.subscription?.plan || "FREE")}>
-                    {profile?.subscription?.plan || "FREE"}
-                  </Badge>
-                </div>
-                {profile?.subscription?.plan === "FREE" && (
-                  <Button className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600">
-                    Upgrade to Pro
-                  </Button>
-                )}
-              </div>
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="text-green-500">✓</span>
-                  <span>Unlimited tasks</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-green-500">✓</span>
-                  <span>3 workspaces</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-green-500">✓</span>
-                  <span>Basic AI suggestions</span>
-                </div>
-                {profile?.subscription?.plan === "FREE" && (
-                  <>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <span>✗</span>
-                      <span>Advanced analytics</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <span>✗</span>
-                      <span>Team collaboration</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Billing History placeholder */}
-            <div className="space-y-4">
-              <h4 className="font-medium">Billing History</h4>
-              <p className="text-sm text-muted-foreground">No billing history available</p>
-            </div>
-          </CardContent>
-        </Card>
+        <BillingSection />
       </TabsContent>
 
       {/* Gamification (Level & XP) Tab */}

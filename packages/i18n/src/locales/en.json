@@ -16,6 +16,9 @@
       "renews": "Renews on {date}",
       "free": "Free plan",
       "manage": "Manage subscription and invoices",
+      "pastDue": "Payment failed — update your payment method",
+      "pastDueNotice": "Your last payment didn't go through. Your existing data stays accessible, but please update your payment method to avoid interruptions.",
+      "updatePayment": "Update payment method",
       "graceNotice": "You canceled your subscription: you keep Ordo Pro and all your data until {date}. Afterwards you move to the Free plan — nothing is deleted.",
       "trialBannerTitle": "Enjoying 14 days of Ordo Pro trial — no card required ({days} {days, plural, one {day} other {days}} left)",
       "trialBannerDescription": "You have full access to unlimited projects, up to 3 workspaces, 10 GB storage, and 100 welcome AI credits. On {date}, you will automatically move to the Free plan unless you choose to subscribe. Your existing tasks and data will always remain accessible and never deleted."
@@ -46,8 +49,11 @@
       "seats": "Seats:",
       "enterpriseNote": "Need Enterprise (SSO, DPA, custom limits)? Write to",
       "activeTrialBadge": "Trial ({days}d)",
-      "trialCurrentButton": "Current trial plan"
+      "trialCurrentButton": "Subscribe to Pro",
+      "resubscribe": "Resubscribe",
+      "creditsIncluded": "{credits} AI credits/month"
     },
+    "limitReachedCta": "View plans",
     "pageTitle": "Subscription & billing",
     "pageSubtitle": "Your plan, current usage and invoices",
     "dashboardBanner": {

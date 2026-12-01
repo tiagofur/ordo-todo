@@ -16,6 +16,9 @@
       "renews": "Se renueva el {date}",
       "free": "Plan Free",
       "manage": "Gestionar suscripción y facturas",
+      "pastDue": "Pago fallido — actualiza tu método de pago",
+      "pastDueNotice": "Tu último pago no se pudo procesar. Tus datos siguen siempre accesibles, pero actualiza tu método de pago para evitar interrupciones.",
+      "updatePayment": "Actualizar método de pago",
       "graceNotice": "Cancelaste tu suscripción: mantienes Ordo Pro y todos tus datos hasta el {date}. Después pasarás al plan Free — nada se borra.",
       "trialBannerTitle": "Disfrutas de 14 días de prueba de Ordo Pro sin tarjeta (quedan {days} {days, plural, one {día} other {días}})",
       "trialBannerDescription": "Tienes acceso a proyectos ilimitados, hasta 3 espacios de trabajo, 10 GB de almacenamiento y 100 créditos de IA de bienvenida. Al terminar el {date}, pasarás automáticamente al plan Free a menos que decidas suscribirte. Tus tareas y datos existentes siempre estarán accesibles y nunca se borrarán."
@@ -46,8 +49,11 @@
       "seats": "Asientos:",
       "enterpriseNote": "¿Necesitas Enterprise (SSO, DPA, límites a medida)? Escríbenos a",
       "activeTrialBadge": "Prueba ({days}d)",
-      "trialCurrentButton": "Plan de prueba actual"
+      "trialCurrentButton": "Suscribirme a Pro",
+      "resubscribe": "Volver a suscribirme",
+      "creditsIncluded": "{credits} créditos IA/mes"
     },
+    "limitReachedCta": "Ver planes",
     "pageTitle": "Suscripción y facturación",
     "pageSubtitle": "Tu plan, uso actual y facturas",
     "dashboardBanner": {

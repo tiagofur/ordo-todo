@@ -3,7 +3,9 @@
 import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "@ordo-todo/auth-provider";
 import { Toaster } from "@ordo-todo/ui";
+import { toast } from "sonner";
 import {
+  MutationCache,
   QueryClient,
   QueryClientProvider,
   useQueryClient,
@@ -11,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { TimerProvider } from "./timer-provider";
 import { TimerSettingsProvider } from "./timer-settings-provider";
 import { DevToolsProvider } from "./devtools-provider";
@@ -70,10 +73,58 @@ function SessionExpiryHandler({
 
 export function Providers({ children }: ProvidersProps) {
   const isMobile = useIsMobile();
+  const router = useRouter();
+  const locale = useLocale();
+  const tBilling = useTranslations("Billing");
+  const navRef = useRef({ router, locale, ctaLabel: tBilling("limitReachedCta") });
+  navRef.current = { router, locale, ctaLabel: tBilling("limitReachedCta") };
   const sessionExpiredHandledRef = useRef(false);
   const [queryClient] = useState(
     () =>
       new QueryClient({
+        mutationCache: new MutationCache({
+          onError: (error: unknown) => {
+            // ODD 012 S4: 402 PLAN_LIMIT_REACHED → toast accionable con CTA
+            // directo a /settings/billing. ID fijo para no duplicar toasts.
+            const axiosErr = error as {
+              response?: {
+                status?: number;
+                data?: {
+                  error?: string;
+                  message?: string;
+                  upgradeUrl?: string;
+                };
+              };
+            };
+            if (
+              axiosErr?.response?.status === 402 &&
+              axiosErr.response.data?.error === "PLAN_LIMIT_REACHED"
+            ) {
+              const {
+                router: currentRouter,
+                locale: currentLocale,
+                ctaLabel,
+              } = navRef.current;
+              const target =
+                axiosErr.response.data.upgradeUrl || "/settings/billing";
+              toast.error(
+                axiosErr.response.data.message || ctaLabel,
+                {
+                  id: "plan-limit-reached",
+                  action: {
+                    label: ctaLabel,
+                    onClick: () =>
+                      currentRouter.push(
+                        target.startsWith(`/${currentLocale}/`)
+                          ? target
+                          : `/${currentLocale}${target.startsWith("/") ? target : `/${target}`}`,
+                      ),
+                  },
+                },
+              );
+            }
+          },
+        }),
         defaultOptions: {
           queries: {
             staleTime: 60 * 1000, // 1 minute
