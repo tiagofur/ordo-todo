@@ -591,11 +591,25 @@ export class AIService {
 
   @CircuitBreaker({ failureThreshold: 3, resetTimeout: 60000 })
   async generateProjectReport(userId: string, projectId: string) {
-    // Get project details
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+    // Enforce project/workspace membership and exclude soft-deleted project/tasks
+    const project = await this.prisma.project.findFirst({
+      where: {
+        id: projectId,
+        isDeleted: false,
+        OR: [
+          { ownerId: userId },
+          { workspace: { ownerId: userId, isDeleted: false } },
+          {
+            workspace: {
+              isDeleted: false,
+              members: { some: { userId } },
+            },
+          },
+        ],
+      },
       include: {
         tasks: {
+          where: { isDeleted: false },
           select: {
             id: true,
             title: true,

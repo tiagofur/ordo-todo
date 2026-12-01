@@ -5,15 +5,30 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/database/prisma.service';
 import { JwtService } from '@nestjs/jwt';
+import { GeminiAIService } from '../src/ai/gemini-ai.service';
 import { createTestUser, cleanupTestData, generateAuthToken } from './helpers';
 
 /**
  * E2E Tests for /agent-jobs (ODD 004 S5).
  *
- * Report-backed runs are deterministic without an LLM key: GeminiAIService
- * returns getMockReport when unconfigured. Free-chat prompts are covered in
+ * Report-backed runs are deterministic with a stubbed GeminiAIService: since
+ * ODD 026 the mock fallback is gone (unconfigured AI → 503 without charging),
+ * so the success path needs the stub. Free-chat prompts are covered in
  * unit specs with a stubbed AIService.
  */
+const geminiStub = {
+  isAvailable: () => true,
+  generate: async () => '{}',
+  generateProductivityReport: async () => ({
+    summary: 'stub summary',
+    strengths: ['s1'],
+    weaknesses: ['w1'],
+    recommendations: ['r1'],
+    patterns: ['p1'],
+    productivityScore: 70,
+  }),
+};
+
 describe('Agent Jobs (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -42,7 +57,10 @@ describe('Agent Jobs (e2e)', () => {
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(GeminiAIService)
+      .useValue(geminiStub)
+      .compile();
 
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(

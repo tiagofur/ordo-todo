@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { GeminiAIService } from './gemini-ai.service';
 import { ConfigService } from '@nestjs/config';
@@ -150,6 +151,18 @@ describe('GeminiAIService', () => {
         confidence: 'LOW',
         reasoning: 'Estimación basada en promedio histórico (Modo Offline).',
       });
+    });
+  });
+
+  describe('generateProductivityReport', () => {
+    it('throws ServiceUnavailableException instead of returning a mock report when AI is not configured', async () => {
+      await expect(
+        service.generateProductivityReport({
+          userId: 'u1',
+          scope: 'WEEKLY_SCHEDULED',
+          metricsSnapshot: {},
+        }),
+      ).rejects.toThrow(ServiceUnavailableException);
     });
   });
 });
