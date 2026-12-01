@@ -2,9 +2,10 @@ import { Navigate, useLocation, Outlet } from "react-router-dom";
 import { useCurrentUser } from "@/hooks/api";
 import { Loader2 } from "lucide-react";
 import { TimerProvider } from "@/contexts/timer-context";
+import { hasSessionHint } from "@/lib/storage";
 
 export function ProtectedRoute() {
-  const hasToken = typeof window !== 'undefined' && !!localStorage.getItem('auth_token');
+  const hasToken = hasSessionHint();
   const { data: user, isLoading } = useCurrentUser({ enabled: hasToken });
   const location = useLocation();
 

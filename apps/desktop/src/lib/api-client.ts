@@ -10,7 +10,7 @@ import {
   type AuthResponse,
   type RefreshTokenDto,
 } from "@ordo-todo/api-client";
-import { ElectronStoreTokenStorage } from "./storage";
+import { ElectronStoreTokenStorage, clearSessionHint } from "./storage";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3101/api/v1";
 
@@ -341,12 +341,11 @@ export const apiClient = new DesktopApiClient({
     handlingAuthError = true;
     try {
       console.log("[API Client] Auth error - token expired or invalid");
-      // 1. Limpieza local síncrona PRIMERO: los guards leen localStorage en
+      // 1. Limpieza local síncrona PRIMERO: los guards leen hasSessionHint en
       // cada render; si el storage de Tauri se cuelga, esto garantiza que la
       // próxima pintura ya ve hasToken=false en vez de un spinner eterno.
       try {
-        localStorage.removeItem("auth_token");
-        localStorage.removeItem("refresh_token");
+        clearSessionHint();
         clearCrossWindowRefreshCache();
       } catch {
         // Sin DOM/privacidad estricta: sigue con el resto del teardown.
