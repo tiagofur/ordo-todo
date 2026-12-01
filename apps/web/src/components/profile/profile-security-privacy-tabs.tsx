@@ -39,7 +39,6 @@ import {
 import type { Profile } from "./profile-types";
 
 export function ProfileSecurityTab({
-  sessionUser,
   onOpenChangePassword,
 }: {
   sessionUser?: { email: string } | null;
@@ -59,7 +58,9 @@ export function ProfileSecurityTab({
         <div className="flex items-center justify-between p-4 border rounded-lg">
           <div className="space-y-0.5">
             <Label className="text-base">Password</Label>
-            <p className="text-sm text-muted-foreground">Last changed: 3 months ago</p>
+            <p className="text-sm text-muted-foreground">
+              Update your password regularly to keep your account secure
+            </p>
           </div>
           <Button variant="outline" onClick={onOpenChangePassword}>
             Change Password
@@ -75,25 +76,6 @@ export function ProfileSecurityTab({
             </p>
           </div>
           <Badge variant="outline">Coming Soon</Badge>
-        </div>
-
-        {/* Connected Accounts */}
-        <div className="space-y-4">
-          <h4 className="font-medium">Connected Accounts</h4>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between p-3 border rounded-lg">
-              <div className="flex items-center gap-3">
-                <div className="h-8 w-8 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
-                  <span className="text-blue-500 text-lg">G</span>
-                </div>
-                <div>
-                  <p className="font-medium">Google</p>
-                  <p className="text-xs text-muted-foreground">{sessionUser?.email}</p>
-                </div>
-              </div>
-              <Badge variant="secondary">Connected</Badge>
-            </div>
-          </div>
         </div>
 
         {/* Active Sessions Manager */}

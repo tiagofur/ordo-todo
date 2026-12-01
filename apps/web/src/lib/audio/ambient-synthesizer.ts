@@ -52,6 +52,7 @@ export class AmbientSynthesizer {
   private activeGraph: ActiveGraph | null = null;
   private currentTrackId: AmbientSoundId | null = null;
   private currentVolume = 0.5; // 0 to 1
+  private stopTimeoutId: number | null = null;
 
   private getAudioContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -151,7 +152,11 @@ export class AmbientSynthesizer {
     this.currentTrackId = null;
 
     return new Promise<void>((resolve) => {
-      window.setTimeout(() => {
+      if (this.stopTimeoutId !== null) {
+        window.clearTimeout(this.stopTimeoutId);
+      }
+      this.stopTimeoutId = window.setTimeout(() => {
+        this.stopTimeoutId = null;
         try {
           graphToClean.cleanup();
         } catch {
@@ -160,6 +165,37 @@ export class AmbientSynthesizer {
         resolve();
       }, fadeMs + 50);
     });
+  }
+
+  public dispose(): void {
+    if (this.stopTimeoutId !== null) {
+      window.clearTimeout(this.stopTimeoutId);
+      this.stopTimeoutId = null;
+    }
+    if (this.activeGraph) {
+      try {
+        this.activeGraph.cleanup();
+      } catch {
+        // Ignore cleanup errors
+      }
+      this.activeGraph = null;
+    }
+    this.currentTrackId = null;
+    if (this.masterGain) {
+      try {
+        this.masterGain.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this.masterGain = null;
+    }
+    if (this.ctx) {
+      const ctx = this.ctx;
+      this.ctx = null;
+      if (ctx.state !== 'closed') {
+        void ctx.close().catch(() => {});
+      }
+    }
   }
 
   // =========================================================================

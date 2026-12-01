@@ -24,6 +24,8 @@ i18n
     resources,
     fallbackLng: 'en',
     supportedLngs: supportedLanguages,
+    lowerCaseLng: true,
+    load: 'currentOnly',
     interpolation: {
       escapeValue: false,
     },

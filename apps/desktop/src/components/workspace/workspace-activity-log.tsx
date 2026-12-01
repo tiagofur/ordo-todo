@@ -14,7 +14,8 @@ const ITEMS_PER_PAGE = 10;
 
 export function WorkspaceActivityLog({ workspaceId }: WorkspaceActivityLogProps) {
   const { t, i18n } = (useTranslation as any)();
-  const locale = i18n.language === 'es' ? es : i18n.language === 'pt-BR' ? ptBR : enUS;
+  const lang = (i18n.language || 'en').toLowerCase();
+  const locale = lang === 'es' ? es : lang === 'pt-br' ? ptBR : enUS;
   const [page, setPage] = useState(0);
   
   const { data, isLoading } = useWorkspaceAuditLogs(workspaceId, {

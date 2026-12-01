@@ -50,7 +50,10 @@ export function useAttachmentObjectUrls(
       }),
     )
       .then((entries) => {
-        if (cancelled) return;
+        if (cancelled) {
+          for (const [, url] of entries) URL.revokeObjectURL(url);
+          return;
+        }
         for (const [id, url] of entries) cacheRef.current.set(id, url);
         setUrls(Object.fromEntries(cacheRef.current));
       })
