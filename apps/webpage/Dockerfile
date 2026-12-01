@@ -23,7 +23,7 @@ RUN find . -name package.json -not -path '*/node_modules/*' \
 # -----------------------------------------------------------------------------
 FROM base AS deps
 COPY --from=manifests /manifests/ ./
-RUN npm ci --legacy-peer-deps --ignore-scripts
+RUN npm ci --ignore-scripts
 
 # -----------------------------------------------------------------------------
 FROM base AS builder
