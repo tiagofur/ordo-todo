@@ -312,7 +312,7 @@ export class TimersService {
     const resumeTimerUseCase = new ResumeTimerUseCase(this.timerRepository);
     const session = await resumeTimerUseCase.execute(
       userId,
-      resumeTimerDto.pauseStartedAt,
+      resumeTimerDto.pauseStartedAt ?? new Date(),
       new Date(),
     );
     if (this.slackFocus) {

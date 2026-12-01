@@ -1,5 +1,7 @@
+import { HttpException, HttpStatus } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AIService } from './ai.service';
+import { CreditsService } from './credits/credits.service';
 import { GeminiAIService } from './gemini-ai.service';
 import { TaskNlParserService } from './task-nl-parser.service';
 import { PrismaService } from '../database/prisma.service';
@@ -132,5 +134,36 @@ describe('AIService.generateDailyReport (S4 stable format)', () => {
     expect(data.userId).toBe('user-1');
     expect(data.summary).toBe('Daily summary');
     expect(typeof data.productivityScore).toBe('number');
+  });
+
+  it('does not persist report when credit charge fails with 402', async () => {
+    const mockCredits = {
+      charge: jest
+        .fn()
+        .mockRejectedValue(
+          new HttpException('Sin créditos', HttpStatus.PAYMENT_REQUIRED),
+        ),
+    };
+    const moduleWithCredits: TestingModule = await Test.createTestingModule({
+      providers: [
+        AIService,
+        { provide: 'AIProfileRepository', useValue: mockProfiles },
+        { provide: 'ProductivityReportRepository', useValue: {} },
+        { provide: 'AnalyticsRepository', useValue: mockAnalytics },
+        { provide: 'TimerRepository', useValue: mockTimers },
+        { provide: 'TaskRepository', useValue: {} },
+        { provide: SchedulingService, useValue: {} },
+        { provide: GeminiAIService, useValue: mockGemini },
+        { provide: PrismaService, useValue: mockPrisma },
+        { provide: CreditsService, useValue: mockCredits },
+        TaskNlParserService,
+      ],
+    }).compile();
+
+    const chargedService = moduleWithCredits.get<AIService>(AIService);
+    await expect(
+      chargedService.generateDailyReport('user-1', 'AM'),
+    ).rejects.toMatchObject({ status: HttpStatus.PAYMENT_REQUIRED });
+    expect(mockPrisma.productivityReport.create).not.toHaveBeenCalled();
   });
 });

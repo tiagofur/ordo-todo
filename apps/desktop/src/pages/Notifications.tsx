@@ -40,9 +40,12 @@ export const Notifications = () => {
       const dateObj = new Date(date);
       if (isNaN(dateObj.getTime())) return '';
 
-      // Use current language or fallback to 'en'
-      const currentFnLang = i18n.language.split('-')[0];
-      const selectedLocale = localeMap[currentFnLang] || enUS;
+      // Match full locale (e.g. 'pt-br') before base language fallback ('es', 'en')
+      const normalizedLang = (i18n.language || 'en').toLowerCase();
+      const selectedLocale =
+        localeMap[normalizedLang] ||
+        localeMap[normalizedLang.split('-')[0]] ||
+        enUS;
 
       return formatDistanceToNow(dateObj, {
         addSuffix: true,

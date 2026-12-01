@@ -1,4 +1,8 @@
-import { Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  HttpException,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 /**
  * State of the Circuit Breaker
@@ -103,7 +107,13 @@ export function CircuitBreaker(options: CircuitBreakerOptions = {}) {
 
         return result;
       } catch (error) {
-        // On failure
+        // 4xx HttpExceptions (e.g. 402 insufficient credits, 404 not found, 400 validation)
+        // are client/business responses, not upstream outages — never trip the circuit.
+        if (error instanceof HttpException && error.getStatus() < 500) {
+          throw error;
+        }
+
+        // On upstream/5xx failure
         circuit.failures++;
         circuit.lastFailureTime = Date.now();
         circuit.successes = 0;

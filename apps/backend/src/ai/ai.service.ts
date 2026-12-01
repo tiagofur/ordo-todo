@@ -464,28 +464,32 @@ export class AIService {
 
   // ============ REPORTS ============
 
+  @CircuitBreaker({ failureThreshold: 3, resetTimeout: 60000 })
   async generateWeeklyReport(userId: string, weekStart?: Date) {
     const useCase = new GenerateWeeklyReportUseCase(
       this.reportRepository,
       this.analyticsRepository,
       this.timerRepository,
       this.aiProfileRepository,
-      (context: WeeklyReportContext) =>
-        this.geminiService.generateProductivityReport({
+      async (context: WeeklyReportContext) => {
+        const report = await this.geminiService.generateProductivityReport({
           userId: context.userId,
           scope: context.scope as any,
           metricsSnapshot: context.metricsSnapshot,
           sessions: context.sessions as any,
           profile: context.profile,
           projectName: undefined,
-        }),
+        });
+        // S6: charge only on cache miss (callback runs only for fresh reports)
+        // and BEFORE persisting so a 402 never stores a free report in DB.
+        if (this.credits) {
+          await this.credits.charge(userId, 'report', 'reports/weekly');
+        }
+        return report;
+      },
     );
 
     const result = await useCase.execute({ userId, weekStart });
-    // S6: charge only for freshly generated reports, never for cache hits.
-    if (this.credits && result.isNew) {
-      await this.credits.charge(userId, 'report', 'reports/weekly');
-    }
     return {
       ...result.report.props,
       isNew: result.isNew,
@@ -561,6 +565,12 @@ export class AIService {
       },
     });
 
+    // S6: charge after AI succeeds and BEFORE persisting so a 402 never leaves
+    // an unpaid report saved in DB.
+    if (this.credits) {
+      await this.credits.charge(userId, 'report', 'reports/monthly');
+    }
+
     // Save report to database
     const savedReport = await this.prisma.productivityReport.create({
       data: {
@@ -576,11 +586,6 @@ export class AIService {
         aiModel: 'gemini-1.5-pro',
       },
     });
-
-    // S6: monthly reports always generate fresh — charge accordingly.
-    if (this.credits) {
-      await this.credits.charge(userId, 'report', 'reports/monthly');
-    }
 
     return {
       ...report,
@@ -673,6 +678,12 @@ export class AIService {
       projectName: project.name,
     });
 
+    // S6: charge after AI succeeds and BEFORE persisting so a 402 never leaves
+    // an unpaid report saved in DB.
+    if (this.credits) {
+      await this.credits.charge(userId, 'report', 'reports/project');
+    }
+
     // Save report
     const savedReport = await this.prisma.productivityReport.create({
       data: {
@@ -689,11 +700,6 @@ export class AIService {
         aiModel: 'gemini-2.0-flash-exp',
       },
     });
-
-    // S6: project reports always generate fresh — charge accordingly.
-    if (this.credits) {
-      await this.credits.charge(userId, 'report', 'reports/project');
-    }
 
     return {
       ...report,
@@ -785,6 +791,12 @@ export class AIService {
       },
     });
 
+    // S6: charge after AI succeeds and BEFORE persisting so a 402 never leaves
+    // an unpaid report saved in DB.
+    if (this.credits) {
+      await this.credits.charge(userId, 'report', 'reports/daily');
+    }
+
     const savedReport = await this.prisma.productivityReport.create({
       data: {
         userId,
@@ -799,11 +811,6 @@ export class AIService {
         aiModel: 'gemini-2.0-flash',
       },
     });
-
-    // S6: daily reports always generate fresh — charge accordingly.
-    if (this.credits) {
-      await this.credits.charge(userId, 'report', 'reports/daily');
-    }
 
     return {
       ...report,
