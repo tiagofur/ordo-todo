@@ -187,6 +187,8 @@ export function BillingSection() {
   ];
 
   const trialActive = overview.status === "TRIALING";
+  const paymentFailed =
+    overview.status === "PAST_DUE" || overview.status === "UNPAID";
 
   return (
     <div className="space-y-6">
@@ -199,17 +201,19 @@ export function BillingSection() {
               {t("currentPlan.title")}
             </h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              {trialActive && daysLeft != null
-                ? t("currentPlan.trial", { days: daysLeft })
-                : overview.status === "CANCELED" && overview.graceEndsAt
-                  ? t("currentPlan.grace", {
-                      date: formatDate(overview.graceEndsAt, locale),
-                    })
-                  : overview.currentPeriodEnd
-                    ? t("currentPlan.renews", {
-                        date: formatDate(overview.currentPeriodEnd, locale),
+              {paymentFailed
+                ? t("currentPlan.pastDue")
+                : trialActive && daysLeft != null
+                  ? t("currentPlan.trial", { days: daysLeft })
+                  : overview.status === "CANCELED" && overview.graceEndsAt
+                    ? t("currentPlan.grace", {
+                        date: formatDate(overview.graceEndsAt, locale),
                       })
-                    : t("currentPlan.free")}
+                    : overview.currentPeriodEnd
+                      ? t("currentPlan.renews", {
+                          date: formatDate(overview.currentPeriodEnd, locale),
+                        })
+                      : t("currentPlan.free")}
             </p>
           </div>
           {overview.hasStripeCustomer && (
@@ -227,6 +231,32 @@ export function BillingSection() {
             </Button>
           )}
         </div>
+
+        {/* Aviso de pago fallido (ODD 012 S3) */}
+        {paymentFailed && (
+          <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+              <span className="text-destructive">
+                {t("currentPlan.pastDueNotice")}
+              </span>
+            </div>
+            {overview.hasStripeCustomer && (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={openPortal}
+                disabled={starting === "portal"}
+                className="shrink-0"
+              >
+                {starting === "portal" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : null}
+                {t("currentPlan.updatePayment")}
+              </Button>
+            )}
+          </div>
+        )}
 
         {/* Banner destacado de prueba activa (ODD 012 S5) */}
         {trialActive && overview.trialEndsAt && (
@@ -332,12 +362,19 @@ export function BillingSection() {
               const isCurrent =
                 (planId === "pro" && overview.plan === "PRO") ||
                 (planId === "team" && overview.plan === "TEAM");
+              // Un usuario en TRIALING o en gracia (CANCELED) DEBE poder
+              // suscribirse a Pro sin esperar a bajar a Free.
+              const isPaidCurrent =
+                isCurrent &&
+                overview.status !== "TRIALING" &&
+                overview.status !== "CANCELED";
               // Precios SIEMPRE de la tabla única (ODD 012 S1) — nunca
               // hardcodeados aquí.
               const price =
                 interval === "month"
                   ? PLANS[planId].priceUsd!
                   : PLANS[planId].annualPriceUsd!;
+              const creditsPerMonth = PLANS[planId].limits.aiCreditsPerMonth;
               return (
                 <div
                   key={planId}
@@ -372,6 +409,11 @@ export function BillingSection() {
                           : t("plans.perYear")}
                     </span>
                   </p>
+                  {creditsPerMonth != null && creditsPerMonth > 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {t("plans.creditsIncluded", { credits: creditsPerMonth })}
+                    </p>
+                  )}
                   {planId === "team" && (
                     <label className="mt-2 block text-xs text-muted-foreground">
                       {t("plans.seats")}
@@ -395,7 +437,7 @@ export function BillingSection() {
                   <Button
                     className="mt-3 w-full"
                     size="sm"
-                    disabled={isCurrent || starting !== null}
+                    disabled={isPaidCurrent || starting !== null}
                     onClick={() =>
                       startCheckout(
                         planId,
@@ -406,13 +448,16 @@ export function BillingSection() {
                     {starting === planId ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : null}
-                    {isCurrent
-                      ? trialActive && planId === "pro"
+                    {isPaidCurrent
+                      ? t("plans.currentPlan")
+                      : isCurrent && trialActive && planId === "pro"
                         ? t("plans.trialCurrentButton")
-                        : t("plans.currentPlan")
-                      : overview.plan === "FREE" || overview.status === "CANCELED"
-                        ? t("plans.upgrade")
-                        : t("plans.changeTo")}
+                        : isCurrent && overview.status === "CANCELED"
+                          ? t("plans.resubscribe")
+                          : overview.plan === "FREE" ||
+                              overview.status === "CANCELED"
+                            ? t("plans.upgrade")
+                            : t("plans.changeTo")}
                   </Button>
                 </div>
               );

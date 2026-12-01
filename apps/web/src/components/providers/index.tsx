@@ -3,7 +3,9 @@
 import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "@ordo-todo/auth-provider";
 import { Toaster } from "@ordo-todo/ui";
+import { toast } from "sonner";
 import {
+  MutationCache,
   QueryClient,
   QueryClientProvider,
   useQueryClient,
@@ -70,10 +72,59 @@ function SessionExpiryHandler({
 
 export function Providers({ children }: ProvidersProps) {
   const isMobile = useIsMobile();
+  const router = useRouter();
   const sessionExpiredHandledRef = useRef(false);
   const [queryClient] = useState(
     () =>
       new QueryClient({
+        mutationCache: new MutationCache({
+          onError: (error: unknown) => {
+            // ODD 012 S4: 402 PLAN_LIMIT_REACHED → toast accionable con CTA
+            // directo a /settings/billing. ID fijo para no duplicar toasts.
+            const axiosErr = error as {
+              response?: {
+                status?: number;
+                data?: {
+                  error?: string;
+                  message?: string;
+                  upgradeUrl?: string;
+                };
+              };
+            };
+            if (
+              axiosErr?.response?.status === 402 &&
+              axiosErr.response.data?.error === "PLAN_LIMIT_REACHED"
+            ) {
+              const pathname =
+                typeof window !== "undefined" ? window.location.pathname : "";
+              const locale = pathname.split("/")[1] || "es";
+              const target =
+                axiosErr.response.data.upgradeUrl || "/settings/billing";
+              const ctaLabel =
+                locale === "en"
+                  ? "View plans"
+                  : locale === "pt-br"
+                    ? "Ver planos"
+                    : "Ver planes";
+              toast.error(
+                axiosErr.response.data.message ||
+                  "Llegaste al límite de tu plan actual.",
+                {
+                  id: "plan-limit-reached",
+                  action: {
+                    label: ctaLabel,
+                    onClick: () =>
+                      router.push(
+                        target.startsWith(`/${locale}/`)
+                          ? target
+                          : `/${locale}${target.startsWith("/") ? target : `/${target}`}`,
+                      ),
+                  },
+                },
+              );
+            }
+          },
+        }),
         defaultOptions: {
           queries: {
             staleTime: 60 * 1000, // 1 minute

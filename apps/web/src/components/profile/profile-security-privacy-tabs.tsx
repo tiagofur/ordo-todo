@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import {
   Shield,
   Lock,
-  CreditCard,
   Settings2,
   Save,
   Download,
@@ -16,6 +15,7 @@ import {
 import { packageApiClient as apiClient } from "@/lib/package-api-client";
 import { getErrorMessage } from "@/lib/error-handler";
 import { SessionsManager } from "@/components/settings/sessions-manager";
+import { BillingSection } from "@/components/settings/billing-section";
 import {
   cn,
   Card,
@@ -219,79 +219,12 @@ export function ProfilePrivacyTab({
   );
 }
 
-export function ProfileSubscriptionTab({ profile }: { profile: Profile | null }) {
-  const getPlanBadgeColor = (plan: string) => {
-    switch (plan) {
-      case "PRO":
-        return "bg-purple-600 text-white";
-      case "TEAM":
-        return "bg-blue-600 text-white";
-      case "ENTERPRISE":
-        return "bg-amber-600 text-white";
-      default:
-        return "bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300";
-    }
-  };
-
-  const plan = profile?.subscription?.plan || "FREE";
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <CreditCard className="h-5 w-5" />
-          Subscription & Billing
-        </CardTitle>
-        <CardDescription>Manage your subscription and billing details</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <div className="p-6 border rounded-lg bg-muted">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-lg font-semibold">Current Plan</h3>
-              <Badge className={getPlanBadgeColor(plan)}>{plan}</Badge>
-            </div>
-            {plan === "FREE" && (
-              <Button className="bg-purple-600 hover:bg-purple-700 text-white">
-                Upgrade to Pro
-              </Button>
-            )}
-          </div>
-          <div className="space-y-2 text-sm">
-            <div className="flex items-center gap-2">
-              <span className="text-green-500">✓</span>
-              <span>Unlimited tasks</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-green-500">✓</span>
-              <span>3 workspaces</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-green-500">✓</span>
-              <span>Basic AI suggestions</span>
-            </div>
-            {plan === "FREE" && (
-              <>
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <span>✗</span>
-                  <span>Advanced analytics</span>
-                </div>
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <span>✗</span>
-                  <span>Team collaboration</span>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <h4 className="font-medium">Billing History</h4>
-          <p className="text-sm text-muted-foreground">No billing history available</p>
-        </div>
-      </CardContent>
-    </Card>
-  );
+export function ProfileSubscriptionTab({
+  profile: _profile,
+}: {
+  profile?: Profile | null;
+}) {
+  return <BillingSection />;
 }
 
 export function ProfileAccountTab({
