@@ -170,6 +170,10 @@
     <string name="auth_switch_to_login">Já tem conta? Entre</string>
     <string name="auth_error_network">Não foi possível conectar. Verifique sua conexão e tente de novo.</string>
     <string name="auth_error_auth">Verifique seus dados e tente de novo.</string>
+    <string name="auth_or_continue_with">Ou continue com</string>
+    <string name="auth_continue_google">Continuar com Google</string>
+    <string name="auth_continue_github">Continuar com GitHub</string>
+    <string name="auth_error_oauth">Não foi possível entrar com o provedor. Tente novamente.</string>
     <string name="tasks_title">Tarefas</string>
     <string name="tasks_search_hint">Buscar nas tarefas</string>
     <string name="tasks_upcoming">Próximas</string>

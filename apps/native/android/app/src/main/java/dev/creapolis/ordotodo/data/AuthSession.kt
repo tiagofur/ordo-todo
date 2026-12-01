@@ -45,6 +45,11 @@ class AuthSession(
         )
     }
 
+    suspend fun saveOAuthTokens(accessToken: String, refreshToken: String) {
+        if (accessToken.isBlank() || refreshToken.isBlank()) throw AuthException.Invalid()
+        session.save(accessToken, refreshToken)
+    }
+
     private suspend fun call(body: String, path: String): String =
         try {
             api.post(path, body)

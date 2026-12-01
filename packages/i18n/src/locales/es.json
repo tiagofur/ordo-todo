@@ -3657,7 +3657,11 @@
       "switchToRegister": "¿Sin cuenta? Crea una",
       "switchToLogin": "¿Ya tienes cuenta? Entra",
       "errorNetwork": "No se pudo conectar. Revisa tu conexión e inténtalo de nuevo.",
-      "errorAuth": "Revisa tus datos e inténtalo de nuevo."
+      "errorAuth": "Revisa tus datos e inténtalo de nuevo.",
+      "orContinueWith": "O continúa con",
+      "continueGoogle": "Continuar con Google",
+      "continueGithub": "Continuar con GitHub",
+      "errorOauth": "No se pudo iniciar sesión con el proveedor. Inténtalo de nuevo."
     },
     "tasks": {
       "title": "Tareas",

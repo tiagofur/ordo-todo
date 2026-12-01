@@ -3657,7 +3657,11 @@
       "switchToRegister": "No account? Create one",
       "switchToLogin": "Have an account? Sign in",
       "errorNetwork": "Couldn't connect. Check your connection and try again.",
-      "errorAuth": "Check your details and try again."
+      "errorAuth": "Check your details and try again.",
+      "orContinueWith": "Or continue with",
+      "continueGoogle": "Continue with Google",
+      "continueGithub": "Continue with GitHub",
+      "errorOauth": "Sign-in with provider failed. Please try again."
     },
     "tasks": {
       "title": "Tasks",

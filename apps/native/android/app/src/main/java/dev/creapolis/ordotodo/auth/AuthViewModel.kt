@@ -18,6 +18,7 @@ enum class AuthError {
     NONE,
     INVALID,
     NETWORK,
+    OAUTH,
 }
 
 data class AuthUiState(
@@ -47,6 +48,22 @@ class AuthViewModel(private val auth: AuthSession) : ViewModel() {
 
     fun switchMode(mode: AuthMode) {
         _state.value = AuthUiState(mode = mode)
+    }
+
+    fun completeOAuth(accessToken: String, refreshToken: String) {
+        _state.value = _state.value.copy(busy = true, error = AuthError.NONE)
+        viewModelScope.launch {
+            try {
+                auth.saveOAuthTokens(accessToken, refreshToken)
+                _state.value = _state.value.copy(busy = false)
+            } catch (_: AuthException) {
+                _state.value = _state.value.copy(busy = false, error = AuthError.OAUTH)
+            }
+        }
+    }
+
+    fun failOAuth() {
+        _state.value = _state.value.copy(busy = false, error = AuthError.OAUTH)
     }
 
     fun submit() {

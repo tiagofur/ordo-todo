@@ -65,7 +65,9 @@ import dev.creapolis.ordotodo.focus.FocusStore
 import dev.creapolis.ordotodo.focus.FocusViewModel
 import dev.creapolis.ordotodo.R
 import dev.creapolis.ordotodo.habits.HabitSheet
+import dev.creapolis.ordotodo.capture.OrdoDeepLink
 import dev.creapolis.ordotodo.capture.extractSharedText
+import dev.creapolis.ordotodo.capture.parseOrdoDeepLink
 import dev.creapolis.ordotodo.habits.HabitsScreen
 import dev.creapolis.ordotodo.hoy.HoyScreen
 import dev.creapolis.ordotodo.hoy.HoyUiState
@@ -191,6 +193,22 @@ private fun OrdoRoot(
         OrdoNav(hoy = hoy, focus = focus, taskList = taskList, session = session, launchIntents = launchIntents, settings = settings, timers = timers)
     } else {
         val login: AuthViewModel = viewModel(factory = factory { AuthViewModel(auth) })
+        val pendingIntent by launchIntents.collectAsStateWithLifecycle()
+        LaunchedEffect(pendingIntent) {
+            val incoming = pendingIntent ?: return@LaunchedEffect
+            if (incoming.action != Intent.ACTION_VIEW) return@LaunchedEffect
+            when (val link = parseOrdoDeepLink(incoming.dataString)) {
+                is OrdoDeepLink.OAuthTokens -> {
+                    launchIntents.value = null
+                    login.completeOAuth(link.accessToken, link.refreshToken)
+                }
+                is OrdoDeepLink.OAuthError -> {
+                    launchIntents.value = null
+                    login.failOAuth()
+                }
+                else -> Unit
+            }
+        }
         AuthScreen(login)
     }
 }
@@ -258,6 +276,18 @@ private fun OrdoNav(
                 if (shared != null) {
                     tab = OrdoTab.HOY
                     hoy.requestCapture(shared)
+                }
+            }
+            incoming.action == Intent.ACTION_VIEW -> {
+                when (parseOrdoDeepLink(incoming.dataString)) {
+                    OrdoDeepLink.Capture -> {
+                        tab = OrdoTab.HOY
+                        hoy.requestCapture("")
+                    }
+                    OrdoDeepLink.Today, OrdoDeepLink.Focus -> tab = OrdoTab.HOY
+                    OrdoDeepLink.Tasks -> tab = OrdoTab.TAREAS
+                    OrdoDeepLink.Habits -> tab = OrdoTab.HABITOS
+                    else -> Unit
                 }
             }
         }
