@@ -79,6 +79,11 @@ export interface WorkspaceInvitation {
   createdAt: Date;
   /** Token for dev/testing mode when email service is not configured */
   devToken?: string;
+  /** Backend POST /workspaces/:id/invitations response fields */
+  success?: boolean;
+  emailSent?: boolean;
+  message?: string;
+  invitationId?: string;
 }
 
 export interface InviteMemberDto {
