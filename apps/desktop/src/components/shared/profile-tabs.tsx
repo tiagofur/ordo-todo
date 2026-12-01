@@ -409,15 +409,6 @@ export function ProfileTabs({
     return name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
   };
 
-  const getPlanBadgeColor = (plan: string) => {
-    switch (plan) {
-      case "PRO": return "bg-gradient-to-r from-purple-500 to-pink-500 text-white";
-      case "TEAM": return "bg-gradient-to-r from-blue-500 to-cyan-500 text-white";
-      case "ENTERPRISE": return "bg-gradient-to-r from-amber-500 to-orange-500 text-white";
-      default: return "bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300";
-    }
-  };
-
   const handleCopyProfileUrl = () => {
     const handle = profile?.username || "user";
     // No verified production domain yet (ODD 013 S10): copy the local

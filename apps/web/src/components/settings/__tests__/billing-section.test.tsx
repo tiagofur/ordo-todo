@@ -95,7 +95,7 @@ describe("BillingSection (ODD 012 T5)", () => {
     });
   });
 
-  it("disables Pro button only when user is ALREADY on an active paid Pro plan", async () => {
+  it("disables Pro button and routes Team switch through Customer Portal when already on active paid Pro", async () => {
     vi.spyOn(packageApiClient, "getBillingOverview").mockResolvedValue(
       makeOverview({
         plan: "PRO",
@@ -104,6 +104,10 @@ describe("BillingSection (ODD 012 T5)", () => {
         hasStripeCustomer: true,
       }),
     );
+    const portalSpy = vi
+      .spyOn(packageApiClient, "createPortalSession")
+      .mockResolvedValue({ url: "https://billing.stripe.com/p/switch" });
+    const checkoutSpy = vi.spyOn(packageApiClient, "createCheckoutSession");
 
     renderSection();
 
@@ -111,9 +115,20 @@ describe("BillingSection (ODD 012 T5)", () => {
       name: /plans\.currentPlan/,
     });
     expect(currentBtn).toBeDisabled();
+
+    const switchTeamBtn = screen.getByRole("button", {
+      name: /plans\.changeTo/,
+    });
+    expect(switchTeamBtn).not.toBeDisabled();
+    fireEvent.click(switchTeamBtn);
+
+    await waitFor(() => {
+      expect(portalSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(checkoutSpy).not.toHaveBeenCalled();
   });
 
-  it("renders PAST_DUE alert banner and lets user open Customer Portal to update payment", async () => {
+  it("renders PAST_DUE alert banner, disables plan cards, and lets user open Customer Portal to update payment", async () => {
     vi.spyOn(packageApiClient, "getBillingOverview").mockResolvedValue(
       makeOverview({
         plan: "PRO",
@@ -131,6 +146,12 @@ describe("BillingSection (ODD 012 T5)", () => {
     expect(
       await screen.findByText("currentPlan.pastDueNotice"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /plans\.currentPlan/ }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /plans\.changeTo/ }),
+    ).toBeDisabled();
 
     const updatePaymentBtn = screen.getByRole("button", {
       name: /currentPlan\.updatePayment/,

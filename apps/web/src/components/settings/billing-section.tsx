@@ -368,6 +368,15 @@ export function BillingSection() {
                 isCurrent &&
                 overview.status !== "TRIALING" &&
                 overview.status !== "CANCELED";
+              // Con suscripción Stripe viva (ACTIVE), cambiar de plan (Pro↔Team)
+              // va por el Customer Portal para evitar 409 / doble suscripción.
+              // Con pago fallido (PAST_DUE/UNPAID), primero regularizar en el banner.
+              const hasActiveStripeSub =
+                overview.hasStripeCustomer &&
+                overview.status === "ACTIVE" &&
+                overview.plan !== "FREE";
+              const isDisabled =
+                isPaidCurrent || paymentFailed || starting !== null;
               // Precios SIEMPRE de la tabla única (ODD 012 S1) — nunca
               // hardcodeados aquí.
               const price =
@@ -414,7 +423,7 @@ export function BillingSection() {
                       {t("plans.creditsIncluded", { credits: creditsPerMonth })}
                     </p>
                   )}
-                  {planId === "team" && (
+                  {planId === "team" && !hasActiveStripeSub && (
                     <label className="mt-2 block text-xs text-muted-foreground">
                       {t("plans.seats")}
                       <input
@@ -437,15 +446,18 @@ export function BillingSection() {
                   <Button
                     className="mt-3 w-full"
                     size="sm"
-                    disabled={isPaidCurrent || starting !== null}
+                    disabled={isDisabled}
                     onClick={() =>
-                      startCheckout(
-                        planId,
-                        planId === "team" ? teamSeats : undefined,
-                      )
+                      hasActiveStripeSub
+                        ? openPortal()
+                        : startCheckout(
+                            planId,
+                            planId === "team" ? teamSeats : undefined,
+                          )
                     }
                   >
-                    {starting === planId ? (
+                    {starting === planId ||
+                    (hasActiveStripeSub && starting === "portal") ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : null}
                     {isPaidCurrent

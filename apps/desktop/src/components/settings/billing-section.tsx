@@ -178,7 +178,10 @@ export function BillingSection() {
               {paymentFailed
                 ? t("Billing.currentPlan.pastDue")
                 : trialActive && daysLeft != null
-                  ? t("Billing.currentPlan.trial", { days: daysLeft })
+                  ? t("Billing.currentPlan.trial", {
+                      days: daysLeft,
+                      count: daysLeft,
+                    })
                   : overview.status === "CANCELED" && overview.graceEndsAt
                     ? t("Billing.currentPlan.grace", {
                         date: formatDate(overview.graceEndsAt, locale),
@@ -238,6 +241,7 @@ export function BillingSection() {
               <p className="font-semibold text-foreground">
                 {t("Billing.currentPlan.trialBannerTitle", {
                   days: daysLeft ?? 14,
+                  count: daysLeft ?? 14,
                 })}
               </p>
               <p className="text-xs text-muted-foreground leading-relaxed">
@@ -343,6 +347,12 @@ export function BillingSection() {
                 isCurrent &&
                 overview.status !== "TRIALING" &&
                 overview.status !== "CANCELED";
+              const hasActiveStripeSub =
+                overview.hasStripeCustomer &&
+                overview.status === "ACTIVE" &&
+                overview.plan !== "FREE";
+              const isDisabled =
+                isPaidCurrent || paymentFailed || starting !== null;
               const price =
                 interval === "month"
                   ? PLANS[planId].priceUsd!
@@ -391,7 +401,7 @@ export function BillingSection() {
                       })}
                     </p>
                   )}
-                  {planId === "team" && (
+                  {planId === "team" && !hasActiveStripeSub && (
                     <label className="mt-2 block text-xs text-muted-foreground">
                       {t("Billing.plans.seats")}
                       <input
@@ -414,15 +424,18 @@ export function BillingSection() {
                   <Button
                     className="mt-3 w-full"
                     size="sm"
-                    disabled={isPaidCurrent || starting !== null}
+                    disabled={isDisabled}
                     onClick={() =>
-                      startCheckout(
-                        planId,
-                        planId === "team" ? teamSeats : undefined,
-                      )
+                      hasActiveStripeSub
+                        ? openPortal()
+                        : startCheckout(
+                            planId,
+                            planId === "team" ? teamSeats : undefined,
+                          )
                     }
                   >
-                    {starting === planId ? (
+                    {starting === planId ||
+                    (hasActiveStripeSub && starting === "portal") ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : null}
                     {isPaidCurrent

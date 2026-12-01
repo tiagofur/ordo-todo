@@ -91,7 +91,7 @@ describe("Desktop BillingSection (ODD 012 T5)", () => {
     });
   });
 
-  it("renders PAST_DUE banner and opens Stripe Customer Portal via desktopBridge.openExternal", async () => {
+  it("renders PAST_DUE banner, disables plan buttons, and opens Stripe Customer Portal via desktopBridge.openExternal", async () => {
     vi.spyOn(apiClient, "getBillingOverview").mockResolvedValue({
       ...freeOverview,
       plan: "PRO",
@@ -116,6 +116,12 @@ describe("Desktop BillingSection (ODD 012 T5)", () => {
     expect(
       await screen.findByText("Billing.currentPlan.pastDueNotice"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Billing\.plans\.currentPlan/ }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /Billing\.plans\.changeTo/ }),
+    ).toBeDisabled();
     fireEvent.click(
       screen.getByRole("button", {
         name: /Billing\.currentPlan\.updatePayment/,
@@ -126,6 +132,48 @@ describe("Desktop BillingSection (ODD 012 T5)", () => {
       expect(portalSpy).toHaveBeenCalledTimes(1);
       expect(openSpy).toHaveBeenCalledWith(
         "https://billing.stripe.com/p/desktop-portal",
+      );
+    });
+  });
+
+  it("allows a TRIALING Pro user to subscribe immediately via browser checkout", async () => {
+    vi.spyOn(apiClient, "getBillingOverview").mockResolvedValue({
+      ...freeOverview,
+      plan: "PRO",
+      effectivePlan: "pro",
+      status: "TRIALING",
+      trialEndsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      hasStripeCustomer: false,
+    });
+    const checkoutSpy = vi
+      .spyOn(apiClient, "createCheckoutSession")
+      .mockResolvedValue({
+        sessionId: "cs_trial",
+        url: "https://checkout.stripe.com/c/trial",
+      });
+    const openSpy = vi
+      .spyOn(desktopBridge, "openExternal")
+      .mockResolvedValue(undefined);
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <BillingSection />
+      </QueryClientProvider>,
+    );
+
+    const proBtn = await screen.findByRole("button", {
+      name: /Billing\.plans\.trialCurrentButton/,
+    });
+    expect(proBtn).not.toBeDisabled();
+    fireEvent.click(proBtn);
+
+    await waitFor(() => {
+      expect(checkoutSpy).toHaveBeenCalledWith("pro", "year", undefined);
+      expect(openSpy).toHaveBeenCalledWith(
+        "https://checkout.stripe.com/c/trial",
       );
     });
   });

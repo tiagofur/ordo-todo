@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { TimerProvider } from "./timer-provider";
 import { TimerSettingsProvider } from "./timer-settings-provider";
 import { DevToolsProvider } from "./devtools-provider";
@@ -73,6 +74,10 @@ function SessionExpiryHandler({
 export function Providers({ children }: ProvidersProps) {
   const isMobile = useIsMobile();
   const router = useRouter();
+  const locale = useLocale();
+  const tBilling = useTranslations("Billing");
+  const navRef = useRef({ router, locale, ctaLabel: tBilling("limitReachedCta") });
+  navRef.current = { router, locale, ctaLabel: tBilling("limitReachedCta") };
   const sessionExpiredHandledRef = useRef(false);
   const [queryClient] = useState(
     () =>
@@ -95,29 +100,24 @@ export function Providers({ children }: ProvidersProps) {
               axiosErr?.response?.status === 402 &&
               axiosErr.response.data?.error === "PLAN_LIMIT_REACHED"
             ) {
-              const pathname =
-                typeof window !== "undefined" ? window.location.pathname : "";
-              const locale = pathname.split("/")[1] || "es";
+              const {
+                router: currentRouter,
+                locale: currentLocale,
+                ctaLabel,
+              } = navRef.current;
               const target =
                 axiosErr.response.data.upgradeUrl || "/settings/billing";
-              const ctaLabel =
-                locale === "en"
-                  ? "View plans"
-                  : locale === "pt-br"
-                    ? "Ver planos"
-                    : "Ver planes";
               toast.error(
-                axiosErr.response.data.message ||
-                  "Llegaste al límite de tu plan actual.",
+                axiosErr.response.data.message || ctaLabel,
                 {
                   id: "plan-limit-reached",
                   action: {
                     label: ctaLabel,
                     onClick: () =>
-                      router.push(
-                        target.startsWith(`/${locale}/`)
+                      currentRouter.push(
+                        target.startsWith(`/${currentLocale}/`)
                           ? target
-                          : `/${locale}${target.startsWith("/") ? target : `/${target}`}`,
+                          : `/${currentLocale}${target.startsWith("/") ? target : `/${target}`}`,
                       ),
                   },
                 },
