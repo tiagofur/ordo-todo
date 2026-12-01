@@ -14,6 +14,7 @@ import { CreateWebhookDto } from './dto/create-webhook.dto';
 import { webhookDelegates } from './webhook.delegate';
 import { WebhookCryptoService } from './webhook-crypto.service';
 import { WEBHOOK_EVENTS, WEBHOOK_SECRET_PREFIX } from './webhook.constants';
+import { assertSafeWebhookUrl } from './webhook-url.util';
 
 export interface CreatedWebhook {
   id: string;
@@ -54,15 +55,7 @@ export class WebhooksService {
   ) {}
 
   async create(userId: string, dto: CreateWebhookDto): Promise<CreatedWebhook> {
-    let parsed: URL;
-    try {
-      parsed = new URL(dto.url);
-    } catch {
-      throw new BadRequestException('Invalid webhook URL');
-    }
-    if (parsed.protocol !== 'https:') {
-      throw new BadRequestException('Webhook URL must use https');
-    }
+    await assertSafeWebhookUrl(dto.url, { requireDnsResolution: false });
 
     const known = WEBHOOK_EVENTS as readonly string[];
     const unknown = dto.events.filter((event) => !known.includes(event));
