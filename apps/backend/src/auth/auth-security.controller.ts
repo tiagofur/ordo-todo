@@ -2,8 +2,6 @@ import {
   Controller,
   Get,
   Post,
-  HttpCode,
-  HttpStatus,
   ForbiddenException,
   Req,
   Query,
@@ -88,24 +86,14 @@ export class AuthSecurityController {
   }
 
   @Post('jwt-secret/rotate')
-  @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Rotate JWT secret',
+    summary: 'Rotate JWT secret (not implemented)',
     description:
-      'Manually rotate the JWT secret. Restricted to administrators.',
+      'Rotation must be performed via environment/secrets manager and a service restart. This endpoint intentionally returns 501.',
   })
   @ApiResponse({
-    status: 200,
-    description: 'Secret rotated successfully',
-    schema: {
-      type: 'object',
-      properties: {
-        message: { type: 'string' },
-        newSecret: { type: 'string' },
-        previousSecret: { type: 'string' },
-        rotationDate: { type: 'string' },
-      },
-    },
+    status: 501,
+    description: 'Not implemented — rotate JWT_SECRET via environment',
   })
   rotateSecret(@CurrentUser() user?: any, @Req() req?: Request) {
     this.assertAdminAccess(user, req);
