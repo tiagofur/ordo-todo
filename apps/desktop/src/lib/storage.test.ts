@@ -125,5 +125,23 @@ describe('TauriTokenStorage', () => {
       clearSessionHint();
       expect(hasSessionHint()).toBe(false);
     });
+
+    it('preserves session hint on upgrade when Tauri store already has token and legacy localStorage copy is cleaned', async () => {
+      const fakeStore = createFakeStore();
+      fakeStore.map.set('auth_token', 'existing-native-token');
+      vi.mocked(Store.load).mockResolvedValue(fakeStore as unknown as Store);
+
+      // Simulate pre-upgrade state: both native store and legacy localStorage had token,
+      // and ordo_has_session did not exist yet.
+      localStorage.setItem('auth_token', 'existing-native-token');
+      expect(localStorage.getItem(SESSION_HINT_KEY)).toBeNull();
+
+      const nativeStorage = new ElectronStoreTokenStorage();
+      expect(await nativeStorage.getToken()).toBe('existing-native-token');
+
+      expect(localStorage.getItem('auth_token')).toBeNull();
+      expect(localStorage.getItem(SESSION_HINT_KEY)).toBe('1');
+      expect(hasSessionHint()).toBe(true);
+    });
   });
 });

@@ -95,8 +95,10 @@ export class ElectronStoreTokenStorage implements TokenStorage {
       try {
         const val = await store.get<string>(TOKEN_KEY);
         if (val !== undefined && val !== null) {
-          // Ensure no leftover legacy copy remains in localStorage.
+          // Ensure no leftover legacy copy remains in localStorage while
+          // keeping the non-secret session hint populated across upgrades.
           this.removeLegacyLocal(TOKEN_KEY);
+          this.setSessionHint();
           return val;
         }
         // One-time migration from legacy localStorage to Tauri store.

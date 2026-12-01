@@ -2,7 +2,7 @@ import { Navigate, useLocation, Outlet } from "react-router-dom";
 import { useCurrentUser } from "@/hooks/api";
 import { Loader2 } from "lucide-react";
 import { TimerProvider } from "@/contexts/timer-context";
-import { hasSessionHint } from "@/lib/storage";
+import { clearSessionHint, hasSessionHint } from "@/lib/storage";
 
 export function ProtectedRoute() {
   const hasToken = hasSessionHint();
@@ -27,8 +27,9 @@ export function ProtectedRoute() {
     );
   }
 
-  // Redirect to auth if not authenticated
+  // Redirect to auth if not authenticated (also clears any stale session hint)
   if (!user) {
+    clearSessionHint();
     return <Navigate to="/auth" state={{ from: location }} replace />;
   }
 

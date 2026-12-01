@@ -7,8 +7,10 @@
 
 import {
   OrdoApiClient,
+  type ClientConfig,
   type AuthResponse,
   type RefreshTokenDto,
+  type TokenStorage,
 } from "@ordo-todo/api-client";
 import { ElectronStoreTokenStorage, clearSessionHint } from "./storage";
 
@@ -95,6 +97,13 @@ function unwrapTemplate<T>(raw: T): T {
 }
 
 export class DesktopApiClient extends OrdoApiClient {
+  private readonly desktopStorage?: TokenStorage;
+
+  constructor(config: ClientConfig) {
+    super(config);
+    this.desktopStorage = config.tokenStorage;
+  }
+
   /**
    * Mutex de refresh entre ventanas (main + mini-timer comparten el mismo
    * refresh token single-use). Usa Web Locks API (`navigator.locks`) cuando
@@ -103,8 +112,12 @@ export class DesktopApiClient extends OrdoApiClient {
    */
   async refreshToken(data: RefreshTokenDto): Promise<AuthResponse> {
     const fingerprint = tokenFingerprint(data.refreshToken);
+    const isNativeTauri =
+      typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-    const checkCachedResult = (): { hit: true; response: AuthResponse } | { hit: false } => {
+    const checkCachedResult = async (): Promise<
+      { hit: true; response: AuthResponse } | { hit: false }
+    > => {
       const result = safeReadJson<RefreshResultRecord>(REFRESH_RESULT_KEY);
       if (
         !result ||
@@ -113,8 +126,27 @@ export class DesktopApiClient extends OrdoApiClient {
       ) {
         return { hit: false };
       }
-      if (result.status === "ok" && result.response?.accessToken) {
-        return { hit: true, response: result.response };
+      if (result.status === "ok") {
+        if (result.response?.accessToken) {
+          return { hit: true, response: result.response };
+        }
+        // Native Tauri: no tokens are written into localStorage; read the
+        // rotated tokens directly from the shared Tauri plugin-store.
+        const [accessToken, refreshToken] = this.desktopStorage
+          ? await Promise.all([
+              this.desktopStorage.getToken(),
+              this.desktopStorage.getRefreshToken(),
+            ])
+          : [null, null];
+        if (accessToken) {
+          return {
+            hit: true,
+            response: {
+              accessToken,
+              refreshToken: refreshToken ?? undefined,
+            } as AuthResponse,
+          };
+        }
       }
       if (result.status === "error") {
         throw new Error(result.message || "Token refresh failed");
@@ -124,25 +156,28 @@ export class DesktopApiClient extends OrdoApiClient {
 
     // Fast path: another window already refreshed (or failed) this exact token
     // moments ago (closes the staggered race after lock release).
-    const immediate = checkCachedResult();
+    const immediate = await checkCachedResult();
     if (immediate.hit) {
       return immediate.response;
     }
 
     const executeRefresh = async (): Promise<AuthResponse> => {
       // Re-check inside critical section after waiting for the lock.
-      const inside = checkCachedResult();
+      const inside = await checkCachedResult();
       if (inside.hit) {
         return inside.response;
       }
 
       try {
         const response = await super.refreshToken(data);
+        // Native Tauri (D8): never mirror tokens into localStorage. Persist
+        // only a non-secret status marker so sibling windows read from the
+        // shared Tauri store (`auth_store.bin`).
         safeWriteJson(REFRESH_RESULT_KEY, {
           ts: Date.now(),
           consumedFingerprint: fingerprint,
           status: "ok",
-          response,
+          ...(isNativeTauri ? {} : { response }),
         } satisfies RefreshResultRecord);
         return response;
       } catch (err) {
@@ -191,13 +226,13 @@ export class DesktopApiClient extends OrdoApiClient {
     // Another window owns the fallback lock: wait for its published outcome.
     while (Date.now() - start < REFRESH_WAIT_TIMEOUT_MS) {
       await new Promise((r) => setTimeout(r, 50));
-      const published = checkCachedResult();
+      const published = await checkCachedResult();
       if (published.hit) {
         return published.response;
       }
       if (!safeReadJson<RefreshLockRecord>(REFRESH_LOCK_KEY)) {
         // Lock released — re-check one last time before giving up.
-        const finalCheck = checkCachedResult();
+        const finalCheck = await checkCachedResult();
         if (finalCheck.hit) {
           return finalCheck.response;
         }
