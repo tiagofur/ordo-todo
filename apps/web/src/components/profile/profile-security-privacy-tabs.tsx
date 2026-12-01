@@ -41,7 +41,6 @@ import type { Profile } from "./profile-types";
 export function ProfileSecurityTab({
   onOpenChangePassword,
 }: {
-  sessionUser?: { email: string } | null;
   onOpenChangePassword: () => void;
 }) {
   return (

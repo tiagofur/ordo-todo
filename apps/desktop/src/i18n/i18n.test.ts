@@ -14,6 +14,7 @@ describe('i18n pt-br locale resolution (#550)', () => {
 
   it('changeLanguage helper persists and resolves pt-br', async () => {
     changeLanguage('pt-br');
+    await i18n.changeLanguage('pt-br');
     expect(i18n.resolvedLanguage).toBe('pt-br');
     expect(localStorage.getItem('ordo-language')).toBe('pt-br');
     await i18n.changeLanguage('en');

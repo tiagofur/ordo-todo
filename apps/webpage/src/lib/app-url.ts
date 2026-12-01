@@ -10,13 +10,16 @@
 export const APP_URL = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/$/, '');
 
 /**
- * Base URL of the Ordo backend API.
- * Uses `NEXT_PUBLIC_API_URL` when configured; otherwise derives `https://api.<host>`
- * from `APP_URL` (e.g. `https://ordotodo.app` -> `https://api.ordotodo.app`).
+ * Base URL of the Ordo backend API, WITHOUT the /api/v1 suffix.
+ *
+ * `NEXT_PUBLIC_API_URL` is deployed WITH the suffix (deploy-marketing.yml:
+ * `https://api.ordotodo.app/api/v1` — apps/webpage/src/lib/api.ts consumes it
+ * that way), so the suffix is stripped here; callers of API_URL append
+ * `/api/v1/...` explicitly (see auth-context).
  */
 function deriveApiUrl(): string {
   const configured = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
-  if (configured) return configured;
+  if (configured) return configured.replace(/\/api\/v1$/, '');
   if (!APP_URL) return '';
   try {
     const parsed = new URL(APP_URL);

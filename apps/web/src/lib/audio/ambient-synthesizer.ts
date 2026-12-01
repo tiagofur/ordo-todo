@@ -53,6 +53,7 @@ export class AmbientSynthesizer {
   private currentTrackId: AmbientSoundId | null = null;
   private currentVolume = 0.5; // 0 to 1
   private stopTimeoutId: number | null = null;
+  private resolvePendingStop: (() => void) | null = null;
 
   private getAudioContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -154,9 +155,12 @@ export class AmbientSynthesizer {
     return new Promise<void>((resolve) => {
       if (this.stopTimeoutId !== null) {
         window.clearTimeout(this.stopTimeoutId);
+        this.resolvePendingStop?.();
       }
+      this.resolvePendingStop = resolve;
       this.stopTimeoutId = window.setTimeout(() => {
         this.stopTimeoutId = null;
+        this.resolvePendingStop = null;
         try {
           graphToClean.cleanup();
         } catch {
@@ -172,6 +176,9 @@ export class AmbientSynthesizer {
       window.clearTimeout(this.stopTimeoutId);
       this.stopTimeoutId = null;
     }
+    // Un pending stop() promise must not hang forever after dispose.
+    this.resolvePendingStop?.();
+    this.resolvePendingStop = null;
     if (this.activeGraph) {
       try {
         this.activeGraph.cleanup();
