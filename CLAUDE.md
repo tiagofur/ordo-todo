@@ -2,32 +2,22 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## 🎯 Current Project Status (January 6, 2026)
+## 🎯 Current Project Status (December 2026)
 
-### ✅ Backend: FULLY FUNCTIONAL
-- **All 34 domain modules enabled** and operational
-- **74 REST endpoints** working across all features
-- **Module restoration completed** - previously commented out modules now active
-- **See**: [apps/backend/BACKEND_RESTORATION.md](apps/backend/BACKEND_RESTORATION.md) for full restoration details
+### ✅ Production Stack & Modules
+- **Backend (NestJS 12, Prisma 7, PostgreSQL 17 + pgvector, Redis)**: all domain modules active, global prefix `/api/v1`, MCP server (91 tools), OAuth 2.1 consent server, Stripe billing + AI credits.
+- **Apps**: `apps/web` (Next.js 16 + React 19, dev port `3100`), `apps/backend` (dev port `3101`), `apps/webpage` (marketing site, dev port `3000`), `apps/desktop` (Tauri 2 + Vite), `apps/extension` (Chrome WXT), `apps/native` (iOS SwiftUI + Android Compose).
+- **Zero vulnerabilities**: `npm audit` confirms 0 CVEs; CI gates green across all workspaces.
 
-### ✅ Dependencies: 100% Updated
-- **NestJS**: 11.1.11 (Core), 11.0.14 (CLI)
-- **Next.js**: 16.1.1 (Latest)
-- **React**: 19.2.3 (Latest)
-- **UUID**: 11.0.0 (Latest CJS-compatible version for dual-format builds)
-- **TypeScript**: 5.9.3 (Latest)
-- **Zero vulnerabilities**: `npm audit` confirms 0 CVEs
+### ✅ Quality Gates
+- **TypeScript**: 0 errors across all packages (`npx turbo run build && npx turbo run check-types`)
+- **Lint & Tests**: 100% passing across unit suites (backend, core, web, desktop, extension, shared packages) and backend e2e (18 suites, 159 tests against isolated `docker-compose.test.yml` with configurable `TEST_DB_PORT`)
+- **Production Ready**: YES (deployed via Plesk Docker Compose on `ordotodo.app` / `api.ordotodo.app` / `ordotodo.com`)
 
-### ✅ Quality Metrics
-- **TypeScript**: 0 errors across all packages
-- **Tests**: 526/633 passing (83%)
-- **Build**: Successful for all packages
-- **Production Ready**: YES
-
-### Active Backend Modules (34 total)
-**Foundation**: Health, Metrics, Auth, Images, Users, Workspaces
+### Active Backend Modules
+**Foundation**: Health, Metrics, Auth, OAuth, Sessions, Images, Users, Workspaces, Admin, Billing
 **Core Tasks**: Workflows, Projects, Tasks, Notes, Tags, Timers
-**Advanced**: Analytics, AI, Chat, Comments, Attachments, Upload, Notifications, Gamification, Templates, Collaboration, Habits, Objectives, CustomFields, Focus, Meetings, Search
+**Advanced**: Analytics, AI, MCP, AgentJobs, Chat, Comments, Attachments, Upload, Notifications, Gamification, Templates, Collaboration, Habits, Objectives, CustomFields, Focus, Meetings, Search, Webhooks, Slack
 **Public Content**: Blog, Changelog, Newsletter, Contact, Roadmap
 
 ---
@@ -38,9 +28,9 @@ This project uses **elite specialist agents** for autonomous development. Each a
 
 **Available Agents** (see [`.claude/agents/README.md`](.claude/agents/README.md) for complete guide):
 
-1. **[NestJS Backend](.claude/agents/nestjs-backend.md)** - REST APIs, services, controllers (NestJS 11+)
-2. **[Next.js Frontend](.claude/agents/nextjs-frontend.md)** - React components, pages, hooks (Next.js 15+, React 19)
-3. **[Electron](.claude/agents/electron-specialist.md)** - Desktop features, IPC communication
+1. **[NestJS Backend](.claude/agents/nestjs-backend.md)** - REST APIs, services, controllers (NestJS 12, Prisma 7)
+2. **[Next.js Frontend](.claude/agents/nextjs-frontend.md)** - React components, pages, hooks (Next.js 16, React 19)
+3. **[Desktop (Tauri 2)](.claude/agents/electron-specialist.md)** - Desktop features, Tauri IPC & plugin-store
 4. **[PostgreSQL](.claude/agents/postgres-specialist.md)** - Database schema, migrations, optimization
 5. **[Testing Specialist](.claude/agents/testing-specialist.md)** - Unit, integration, E2E tests (100% coverage)
 6. **[Documentation Specialist](.claude/agents/documentation-specialist.md)** - API docs, README, diagrams

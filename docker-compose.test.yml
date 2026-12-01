@@ -20,7 +20,7 @@ services:
     container_name: ordo-test-postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "${TEST_DB_PORT:-5432}:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
