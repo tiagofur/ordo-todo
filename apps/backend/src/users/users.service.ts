@@ -1,25 +1,38 @@
 import {
   Injectable,
   Inject,
-  NotFoundException,
+  Logger,
   BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { unlink } from 'fs/promises';
+import { basename, join } from 'path';
 import type { UserRepository } from '@ordo-todo/core';
 import { UserByEmail, ChangeUserName } from '@ordo-todo/core';
 import { PrismaService } from '../database/prisma.service';
+import { StripeService } from '../billing/stripe.service';
 import { isAdminEmail } from '../common/utils/admin-emails';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UpdatePreferencesDto } from './dto/update-preferences.dto';
 import { UserProfileResponseDto } from './dto/user-response.dto';
 
+const BILLABLE_STATUSES = ['ACTIVE', 'PAST_DUE', 'TRIALING', 'UNPAID'];
+
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     @Inject('UserRepository')
     private readonly userRepository: UserRepository,
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
+    private readonly stripeService: StripeService,
   ) {}
 
   async getMe(email: string) {
@@ -418,20 +431,148 @@ export class UsersService {
   }
 
   /**
-   * Delete user account and all associated data
+   * Delete user account and all associated data (audit B1).
+   *
+   * Seguro por diseño: nunca destruye datos de terceros, corta el cobro de
+   * Stripe y limpia los ficheros que quedarían huérfanos (las cascadas
+   * borran filas, no archivos).
    */
   async deleteAccount(email: string) {
-    // Use UserRepository to find user
     const userEntity = await this.userRepository.findByEmail(email);
 
     if (!userEntity) {
       throw new NotFoundException('User not found');
     }
+    const userId = userEntity.id;
 
-    // Delete user using UserRepository - cascades to all related data
-    await this.userRepository.delete(userEntity.id);
+    // 1) Un owner con miembros no puede arrasar su workspace: exige
+    // transferir la propiedad (o expulsar a los miembros) primero.
+    // Nota: workspaces soft-deleted con miembros también se destruyen con la
+    // cascada — decisión de producto consciente: borrar/restore/permanent-
+    // delete son owner-only, así que nadie más puede revivirlos.
+    const sharedWorkspaces = await this.prisma.workspace.findMany({
+      where: {
+        ownerId: userId,
+        deletedAt: null,
+        members: { some: { userId: { not: userId } } },
+      },
+      select: {
+        id: true,
+        name: true,
+        // Conteo SOLO de terceros: la member row del propia owner no cuenta.
+        _count: {
+          select: { members: { where: { userId: { not: userId } } } },
+        },
+      },
+    });
+    if (sharedWorkspaces.length > 0) {
+      throw new ConflictException({
+        statusCode: HttpStatus.CONFLICT,
+        code: 'WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED',
+        message:
+          'Tienes espacios de trabajo con otros miembros. Transfiere la propiedad o elimina los espacios antes de borrar tu cuenta.',
+        workspaces: sharedWorkspaces.map((w) => ({
+          id: w.id,
+          name: w.name,
+          members: w._count.members,
+        })),
+      });
+    }
+
+    // 2) Cortar el cobro: la suscripción Stripe activa se cancela YA (sin
+    // reembolso; la cuenta desaparece). Un fallo real de Stripe aborta el
+    // borrado para que el usuario reintente con el cobro intacto.
+    await this.cancelStripeSubscription(userId);
+
+    // 3) Ficheros que quedarían huérfanos: las cascadas borran las filas de
+    // attachments, no los binarios en disk; tampoco el avatar local.
+    await this.deleteOwnedAttachmentFiles(userId);
+    await this.deleteLocalAvatar(userEntity.props?.image);
+
+    // 4) Hard delete con las cascadas existentes (solo datos propios: los
+    // workspaces compartidos ya fueron bloqueados en el paso 1).
+    await this.userRepository.delete(userId);
 
     return { success: true, message: 'Account deleted successfully' };
+  }
+
+  private async deleteLocalAvatar(image?: string | null): Promise<void> {
+    if (!image?.startsWith('/uploads/')) {
+      return; // URL externa (S3/R2/Google): nada local que borrar
+    }
+    try {
+      await unlink(
+        join(
+          process.cwd(),
+          'uploads',
+          basename(image.replace('/uploads/', '')),
+        ),
+      );
+    } catch {
+      // Avatar ya ausente: no bloquea el borrado.
+    }
+  }
+
+  private async cancelStripeSubscription(userId: string): Promise<void> {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { userId },
+      select: { stripeSubscriptionId: true, status: true },
+    });
+    if (!subscription?.stripeSubscriptionId) {
+      return;
+    }
+    if (!BILLABLE_STATUSES.includes(subscription.status)) {
+      return; // CANCELED/INCOMPLETE: nada activo que cortar
+    }
+    try {
+      await this.stripeService
+        .getClient()
+        .subscriptions.cancel(subscription.stripeSubscriptionId);
+    } catch (error) {
+      if (
+        error instanceof HttpException &&
+        error.getStatus() === HttpStatus.SERVICE_UNAVAILABLE
+      ) {
+        // Stripe sin STRIPE_SECRET_KEY: no hay cobro que cancelar.
+        this.logger.warn(
+          'Stripe no configurado: se omite la cancelación de suscripción en el borrado de cuenta.',
+        );
+        return;
+      }
+      throw new ServiceUnavailableException(
+        'No se pudo cancelar la suscripción de Stripe; tu cuenta NO fue borrada. Reintenta en unos minutos.',
+      );
+    }
+  }
+
+  private async deleteOwnedAttachmentFiles(userId: string): Promise<void> {
+    // (1) Filas de adjuntos SUBIDOS por el usuario sobreviven a su borrado
+    // (uploadedBy es SetNull): se eliminan aquí para que ninguna quede
+    // apuntando a un archivo que ya no existe — incluso las de tareas ajenas
+    // donde el usuario fue assignee (AttachmentGuard lo permite).
+    await this.prisma.attachment.deleteMany({
+      where: { uploadedById: userId },
+    });
+
+    // (2) Las filas de adjuntos en tareas PROPIAS mueren con la cascada
+    // Task→Attachment; sus binarios hay que borrarlos a mano.
+    const attachments = await this.prisma.attachment.findMany({
+      where: { task: { ownerId: userId } },
+      select: { url: true },
+    });
+    const uploadsDir = join(process.cwd(), 'uploads');
+    for (const { url } of attachments) {
+      // url también puede ser un enlace S3/R2 externo: solo hay local que
+      // borrar bajo /uploads/, con basename para no salir del directorio.
+      if (!url?.startsWith('/uploads/')) {
+        continue;
+      }
+      try {
+        await unlink(join(uploadsDir, basename(url.replace('/uploads/', ''))));
+      } catch {
+        // Archivo ya ausente: el borrado de cuenta no debe bloquearse por él.
+      }
+    }
   }
 
   /**

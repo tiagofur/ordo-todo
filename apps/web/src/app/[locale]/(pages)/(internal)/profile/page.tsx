@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ProfileTabs } from "@/components/shared/profile-tabs";
 import useSession from "@/data/hooks/use-session.hook";
 import { useFullProfile, useUpdateProfile, useUpdatePreferences, useExportData, useDeleteAccount, queryKeys } from "@/lib/api-hooks";
+import { getErrorMessage } from "@/lib/error-handler";
 import useMessages from "@/data/hooks/use-messages.hook";
 import { User as UserIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -33,7 +34,9 @@ export default function ProfilePage() {
       endSession();
       router.push("/login");
     } catch (error: unknown) {
-      addError(error instanceof Error ? error.message : "Failed to delete account");
+      // El 409 WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED trae el mensaje
+      // accionable del backend; getErrorMessage lo extrae de response.data.
+      addError(getErrorMessage(error, "Failed to delete account"));
     }
   }
 
