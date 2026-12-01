@@ -22,12 +22,14 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import {
   OAuthService,
   type AuthorizeRequestParams,
   type ValidatedAuthorizeRequest,
 } from './oauth.service';
+import { resolveOAuthPublicUrl } from './oauth-issuer.util';
 import { OAuthGuard } from './oauth.guard';
 import { OAuthAuthorizeGuard } from './oauth-authorize.guard';
 import { Public } from '../common/decorators/public.decorator';
@@ -54,7 +56,10 @@ const AUTHORIZE_FORWARD_PARAMS = [
 export class OAuthController {
   private readonly logger = new Logger(OAuthController.name);
 
-  constructor(private readonly oauthService: OAuthService) {}
+  constructor(
+    private readonly oauthService: OAuthService,
+    private readonly config: ConfigService,
+  ) {}
 
   private asString(value: unknown): string {
     return typeof value === 'string' ? value : '';
@@ -159,9 +164,8 @@ export class OAuthController {
   @Get('.well-known/oauth-authorization-server')
   @ApiOperation({ summary: 'OAuth authorization server metadata (RFC 8414)' })
   metadata(@Req() req: Request) {
-    const host = req.get('host');
     return this.oauthService.getAuthorizationServerMetadata(
-      `${req.protocol}://${host}`,
+      resolveOAuthPublicUrl(req, this.config),
     );
   }
 

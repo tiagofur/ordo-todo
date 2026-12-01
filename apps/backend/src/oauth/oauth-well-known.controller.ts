@@ -1,7 +1,9 @@
 import { Controller, Get, Req } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { OAuthService } from './oauth.service';
+import { resolveOAuthPublicUrl } from './oauth-issuer.util';
 import { Public } from '../common/decorators/public.decorator';
 
 /**
@@ -16,15 +18,17 @@ import { Public } from '../common/decorators/public.decorator';
 @ApiTags('OAuth')
 @Controller('.well-known')
 export class OAuthWellKnownController {
-  constructor(private readonly oauthService: OAuthService) {}
+  constructor(
+    private readonly oauthService: OAuthService,
+    private readonly config: ConfigService,
+  ) {}
 
   @Public()
   @Get('oauth-authorization-server')
   @ApiExcludeEndpoint()
   metadata(@Req() req: Request) {
-    const host = req.get('host');
     return this.oauthService.getAuthorizationServerMetadata(
-      `${req.protocol}://${host}`,
+      resolveOAuthPublicUrl(req, this.config),
     );
   }
 }
