@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   ServiceUnavailableException,
+  BadGatewayException,
   BadRequestException,
   HttpException,
 } from '@nestjs/common';
@@ -936,7 +937,9 @@ Responde SOLO con este JSON exacto:
         };
       }
 
-      throw new BadRequestException('Failed to parse AI response');
+      throw new BadGatewayException(
+        'AI service returned an unparseable response',
+      );
     } catch (error) {
       this.logger.error('Failed to generate productivity report', error);
       if (error instanceof HttpException) {
