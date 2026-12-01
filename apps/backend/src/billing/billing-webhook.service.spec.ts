@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { SubscriptionStatus } from '@prisma/client';
 import type Stripe from 'stripe';
 import { PrismaService } from '../database/prisma.service';
+import { CreditsService } from '../ai/credits/credits.service';
 import { BillingConfig } from './billing.config';
 import {
   BillingWebhookService,
@@ -81,10 +82,13 @@ describe('BillingWebhookService (ODD 012 S3)', () => {
     create: jest.fn(),
     update: jest.fn(),
   };
+  const mockAiUsageEvent = { findFirst: jest.fn() };
   const mockPrisma = {
     billingWebhookEvent: mockWebhookEvent,
     subscription: mockSubscriptionModel,
+    aiUsageEvent: mockAiUsageEvent,
   };
+  const mockRefillMonthly = jest.fn().mockResolvedValue({ balance: 500 });
 
   const mockSubscriptionsRetrieve = jest.fn();
   const mockStripe = {
@@ -116,6 +120,10 @@ describe('BillingWebhookService (ODD 012 S3)', () => {
         BillingConfig,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: StripeService, useValue: { getClient: () => mockStripe } },
+        {
+          provide: CreditsService,
+          useValue: { refillMonthly: mockRefillMonthly },
+        },
       ],
     }).compile();
     service = module.get<BillingWebhookService>(BillingWebhookService);
@@ -457,16 +465,81 @@ describe('BillingWebhookService (ODD 012 S3)', () => {
     });
   });
 
-  describe('uninteresting events', () => {
-    it('answers "ignored" without touching rows (invoice.paid → T4)', async () => {
+  describe('invoice.paid → refill mensual de créditos (B6)', () => {
+    const paidInvoice = (customerId = 'cus_1', invoiceId = 'in_1') =>
+      ({ id: invoiceId, customer: customerId }) as unknown as Stripe.Invoice;
+
+    beforeEach(() => {
       mockWebhookEvent.create.mockResolvedValue({});
+    });
+
+    it('grants the plan monthly credits on a paid PRO invoice', async () => {
+      mockSubscriptionModel.findUnique.mockResolvedValue({
+        id: 'row1',
+        userId: 'u1',
+        plan: 'PRO',
+      });
+      mockAiUsageEvent.findFirst.mockResolvedValue(null);
 
       const result = await service.processEvent(
-        event('invoice.paid', { customer: 'cus_1' }),
+        event('invoice.paid', paidInvoice()),
       );
 
-      expect(result).toBe('ignored');
-      expect(mockSubscriptionModel.update).not.toHaveBeenCalled();
+      expect(result).toBe('processed');
+      expect(mockRefillMonthly).toHaveBeenCalledWith('u1', 500, 'in_1');
+    });
+
+    it('grants credits for TEAM too and is idempotent per invoice', async () => {
+      mockSubscriptionModel.findUnique.mockResolvedValue({
+        id: 'row2',
+        userId: 'u2',
+        plan: 'TEAM',
+      });
+      mockAiUsageEvent.findFirst
+        .mockResolvedValueOnce(null) // primer evento de la invoice
+        .mockResolvedValueOnce({ id: 'evt-previo' }); // retry con otro event.id
+
+      await service.processEvent(
+        event('invoice.paid', paidInvoice('cus_2', 'in_2'), 'evt_a'),
+      );
+      const second = await service.processEvent(
+        event('invoice.paid', paidInvoice('cus_2', 'in_2'), 'evt_b'),
+      );
+
+      expect(second).toBe('processed');
+      expect(mockRefillMonthly).toHaveBeenCalledTimes(1);
+      expect(mockRefillMonthly).toHaveBeenCalledWith('u2', 500, 'in_2');
+    });
+
+    it('skips the refill for FREE (0) and ENTERPRISE (null) plans', async () => {
+      mockSubscriptionModel.findUnique.mockResolvedValue({
+        id: 'row3',
+        userId: 'u3',
+        plan: 'FREE',
+      });
+      await service.processEvent(event('invoice.paid', paidInvoice()));
+      expect(mockRefillMonthly).not.toHaveBeenCalled();
+
+      mockSubscriptionModel.findUnique.mockResolvedValue({
+        id: 'row4',
+        userId: 'u4',
+        plan: 'ENTERPRISE',
+      });
+      await service.processEvent(
+        event('invoice.paid', paidInvoice('cus_9', 'in_9'), 'evt_9'),
+      );
+      expect(mockRefillMonthly).not.toHaveBeenCalled();
+    });
+
+    it('ignores invoices of unknown customers without charging anyone', async () => {
+      mockSubscriptionModel.findUnique.mockResolvedValue(null);
+
+      const result = await service.processEvent(
+        event('invoice.paid', paidInvoice('cus_desconocido')),
+      );
+
+      expect(result).toBe('processed');
+      expect(mockRefillMonthly).not.toHaveBeenCalled();
     });
   });
 });

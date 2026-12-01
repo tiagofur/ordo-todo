@@ -5,8 +5,9 @@ import {
   SubscriptionStatus,
 } from '@prisma/client';
 import Stripe from 'stripe';
-import { GRACE_PERIOD_DAYS } from '@ordo-todo/config';
+import { GRACE_PERIOD_DAYS, PLANS, type PlanId } from '@ordo-todo/config';
 import { PrismaService } from '../database/prisma.service';
+import { CreditsService } from '../ai/credits/credits.service';
 import { BillingConfig, StripePriceRef } from './billing.config';
 import { StripeService } from './stripe.service';
 
@@ -77,6 +78,7 @@ export class BillingWebhookService {
     private readonly prisma: PrismaService,
     private readonly stripeService: StripeService,
     private readonly billingConfig: BillingConfig,
+    private readonly creditsService: CreditsService,
   ) {}
 
   async processEvent(event: Stripe.Event): Promise<WebhookProcessResult> {
@@ -109,8 +111,12 @@ export class BillingWebhookService {
         await this.handlePaymentFailed(event.data.object);
         result = 'processed';
         break;
+      case 'invoice.paid':
+        await this.handleInvoicePaid(event.data.object);
+        result = 'processed';
+        break;
       default:
-        // invoice.paid etc.: no-op until T4 wires credit refills to renewals.
+        // Otros eventos: no-op.
         result = 'ignored';
     }
 
@@ -198,6 +204,57 @@ export class BillingWebhookService {
       where: { id: existing.id },
       data: { status: SubscriptionStatus.PAST_DUE },
     });
+  }
+
+  /**
+   * Monthly AI-credit refill (ODD 012 T4, cierra el hallazgo B6 de la
+   * auditoría de producción): cada invoice.paid de una suscripción Pro/Team
+   * otorga los aiCreditsPerMonth del plan. Idempotencia por invoice: el
+   * ledger dedupe retries del mismo event.id, y el guard de abajo evita el
+   * doble otorgado si Stripe entregara dos eventos distintos por la misma
+   * invoice.
+   */
+  private async handleInvoicePaid(invoice: Stripe.Invoice): Promise<void> {
+    const customerId =
+      typeof invoice.customer === 'string'
+        ? invoice.customer
+        : invoice.customer?.id;
+    if (!customerId || !invoice.id) {
+      return;
+    }
+    const existing = await this.prisma.subscription.findUnique({
+      where: { stripeCustomerId: customerId },
+    });
+    if (!existing) {
+      return;
+    }
+    const planId = existing.plan.toLowerCase() as PlanId;
+    const monthlyCredits = PLANS[planId]?.limits.aiCreditsPerMonth ?? 0;
+    if (!monthlyCredits) {
+      return; // free (0) o enterprise (null/custom): nada que recargar
+    }
+    const alreadyRefilled = await this.prisma.aiUsageEvent.findFirst({
+      where: {
+        kind: 'refill',
+        detail: { contains: invoice.id },
+        account: { userId: existing.userId },
+      },
+      select: { id: true },
+    });
+    if (alreadyRefilled) {
+      this.logger.log(
+        `Invoice ${invoice.id} ya recargó créditos para ${existing.userId}: skip`,
+      );
+      return;
+    }
+    await this.creditsService.refillMonthly(
+      existing.userId,
+      monthlyCredits,
+      invoice.id,
+    );
+    this.logger.log(
+      `Refill de ${monthlyCredits} créditos (${planId}) para ${existing.userId} por invoice ${invoice.id}`,
+    );
   }
 
   /**

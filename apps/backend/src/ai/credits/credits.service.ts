@@ -130,6 +130,41 @@ export class CreditsService {
     return { balance };
   }
 
+  /**
+   * Monthly refill on invoice.paid (ODD 012 T4). Idempotency per invoice is
+   * enforced by the caller (billing-webhook checks for an existing 'refill'
+   * event naming the same invoice id); the webhook ledger already dedupes
+   * Stripe retries of the same event.id.
+   */
+  async refillMonthly(
+    userId: string,
+    amount: number,
+    invoiceId: string,
+  ): Promise<{ balance: number }> {
+    if (!Number.isInteger(amount) || amount <= 0) {
+      return this.getUsage(userId).then((u) => ({ balance: u.balance }));
+    }
+    const account = await this.ensureAccount(userId);
+    const balance = await this.prisma.$transaction(async (tx: never) => {
+      const client = tx as unknown as PrismaService;
+      const updated = await client.aiCreditAccount.update({
+        where: { id: account.id },
+        data: { balance: { increment: amount } },
+      });
+      await client.aiUsageEvent.create({
+        data: {
+          accountId: account.id,
+          kind: 'refill',
+          cost: amount,
+          balance: updated.balance,
+          detail: `Recarga mensual del plan (invoice ${invoiceId}).`,
+        },
+      });
+      return updated.balance;
+    });
+    return { balance };
+  }
+
   async getUsage(userId: string): Promise<UsageSummary> {
     const account = await this.ensureAccount(userId);
     const history = await this.prisma.aiUsageEvent.findMany({
