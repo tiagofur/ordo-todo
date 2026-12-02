@@ -34,6 +34,8 @@ data class TaskEditState(
     val loading: Boolean = true,
     val loadError: Boolean = false,
     val original: TaskDetailResponse? = null,
+    /** Snapshot of a still-offline local capture; dirty diffs against it (no server original). */
+    val localBaseline: EditedTask? = null,
     val title: String = "",
     val description: String = "",
     val scheduledDate: String = "",

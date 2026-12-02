@@ -171,29 +171,29 @@ class TasksViewModel(
         refresh()
     }
 
-    /** Optimistic flip with durable queue; Hoy refreshes through [onChanged]. */
+    /** Optimistic flip; the outbox is the only writer, drained via [onChanged]. */
     fun toggle(taskId: String) {
         val current = all.firstOrNull { it.id == taskId }
         val done = !(current?.isDone ?: false)
         all = flipTaskList(all, taskId, done)
         show()
         viewModelScope.launch {
-            day?.enqueueOp(OutboxOp.StatusFlip(taskId, done, System.currentTimeMillis()))
             _events.send(
                 Snack(if (done) R.string.today_marked_done else R.string.today_marked_pending),
             )
-            onChanged()
-            if (current != null && !current.pendingSync) {
-                try {
-                    if (done) tasks.complete(taskId) else tasks.reopen(taskId)
-                    pull()
-                } catch (_: UnauthorizedException) {
-                    session?.clear()
-                } catch (_: NetworkException) {
-                    show(isOffline = true)
-                } catch (_: ApiException) {
-                    show()
-                }
+            if (current == null || current.pendingSync) return@launch
+            try {
+                if (done) tasks.complete(taskId) else tasks.reopen(taskId)
+                pull()
+            } catch (_: UnauthorizedException) {
+                session?.clear()
+            } catch (_: NetworkException) {
+                // Offline: queue the flip; Hoy drains it on the next sync.
+                day?.enqueueOp(OutboxOp.StatusFlip(taskId, done, System.currentTimeMillis()))
+                show(isOffline = true)
+                onChanged()
+            } catch (_: ApiException) {
+                show()
             }
         }
     }

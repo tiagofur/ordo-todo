@@ -3621,6 +3621,7 @@
     },
     "habits": {
       "streak": "{count, plural, one {# día} other {# días}}",
+      "stripDays": "{done, number}/{total, number} días",
       "title": "Hábitos de hoy",
       "empty": "Sin hábitos para hoy.",
       "done": "Hábito cumplido",
@@ -3759,7 +3760,9 @@
       "tomorrow": "Mañana",
       "noDate": "Sin fecha",
       "triaged": "Tarea reprogramada",
-      "allTriaged": "Tareas movidas a mañana"
+      "allTriaged": "Tareas movidas a mañana",
+      "showAll": "Ver todas ({count, number})",
+      "showLess": "Mostrar menos"
     },
     "replan": {
       "title": "Plan propuesto",

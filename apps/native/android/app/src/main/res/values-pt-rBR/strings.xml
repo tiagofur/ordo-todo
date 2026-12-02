@@ -135,6 +135,8 @@
         <item quantity="one">%1$d dia</item>
         <item quantity="other">%1$d dias</item>
     </plurals>
+    <!-- args: %1$d = done (Int), %2$d = total (Int) -->
+    <string name="habits_strip_days">%1$d/%2$d dias</string>
     <string name="habits_title">Hábitos de hoje</string>
     <string name="habits_empty">Sem hábitos para hoje.</string>
     <string name="habits_done">Hábito concluído</string>
@@ -264,6 +266,9 @@
     <string name="overdue_no_date">Sem data</string>
     <string name="overdue_triaged">Tarefa reagendada</string>
     <string name="overdue_all_triaged">Tarefas movidas para amanhã</string>
+    <!-- args: %1$d = count (Int) -->
+    <string name="overdue_show_all">Ver todas (%1$d)</string>
+    <string name="overdue_show_less">Mostrar menos</string>
     <string name="replan_title">Plano proposto</string>
     <string name="replan_subtitle">Ajuste automático para equilibrar seu dia</string>
     <string name="replan_apply">Aplicar plano</string>

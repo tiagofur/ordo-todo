@@ -62,6 +62,7 @@ import dev.creapolis.ordotodo.data.NativeProject
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 /**
  * Express capture sheet (F1c + `#project` in F1d): fluid borderless input,
@@ -116,6 +117,11 @@ fun CaptureSheet(
     val tomorrow = remember(today) { today.plusDays(1) }
     val nextMonday = remember(today) { today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)) }
     val scheme = MaterialTheme.colorScheme
+    // Hoisted above the sheet content: the picker dialogs live one scope out.
+    val dateSpan = spans.firstOrNull { it.entity == CaptureEntity.DATE }
+    val timeSpan = spans.firstOrNull { it.entity == CaptureEntity.TIME }
+    val prioritySpan = spans.firstOrNull { it.entity == CaptureEntity.PRIORITY }
+    val projectSpan = spans.firstOrNull { it.entity == CaptureEntity.PROJECT }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -227,24 +233,65 @@ fun CaptureSheet(
                     .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Locale-aware relative tokens (the parser understands them in
+                // ES/EN/PT); a second tap replaces the existing date span
+                // instead of stacking "hoy mañana" where only the first parses.
+                val language = remember { Locale.getDefault().language }
+                val todayToken =
+                    remember(language) {
+                        when (language) {
+                            "en" -> "today"
+                            "pt" -> "hoje"
+                            else -> "hoy"
+                        }
+                    }
+                val tomorrowToken =
+                    remember(language) {
+                        when (language) {
+                            "en" -> "tomorrow"
+                            "pt" -> "amanhã"
+                            else -> "mañana"
+                        }
+                    }
                 FilterChip(
                     selected = parsed.scheduledDate == today,
                     onClick = {
-                        text = if (parsed.scheduledDate == today) text else "$text hoy".trim()
+                        if (parsed.scheduledDate != today) {
+                            text =
+                                if (dateSpan != null) {
+                                    replaceSpan(text, dateSpan, today.toString())
+                                } else {
+                                    "$text $todayToken".trim()
+                                }
+                        }
                     },
                     label = { Text(stringResource(R.string.detail_shortcut_today)) },
                 )
                 FilterChip(
                     selected = parsed.scheduledDate == tomorrow,
                     onClick = {
-                        text = if (parsed.scheduledDate == tomorrow) text else "$text mañana".trim()
+                        if (parsed.scheduledDate != tomorrow) {
+                            text =
+                                if (dateSpan != null) {
+                                    replaceSpan(text, dateSpan, tomorrow.toString())
+                                } else {
+                                    "$text $tomorrowToken".trim()
+                                }
+                        }
                     },
                     label = { Text(stringResource(R.string.detail_shortcut_tomorrow)) },
                 )
                 FilterChip(
                     selected = parsed.scheduledDate == nextMonday,
                     onClick = {
-                        text = if (parsed.scheduledDate == nextMonday) text else "$text $nextMonday".trim()
+                        if (parsed.scheduledDate != nextMonday) {
+                            text =
+                                if (dateSpan != null) {
+                                    replaceSpan(text, dateSpan, nextMonday.toString())
+                                } else {
+                                    "$text $nextMonday".trim()
+                                }
+                        }
                     },
                     label = { Text(stringResource(R.string.detail_shortcut_next_monday)) },
                 )
@@ -345,7 +392,14 @@ fun CaptureSheet(
                 initialDate = parsed.scheduledDate,
                 onDateSelected = { date ->
                     val target = replaceTarget?.takeIf { it.entity == CaptureEntity.DATE }
-                    text = if (target != null) replaceSpan(text, target, date.toString()) else "$text $date".trim()
+                    // Without an explicit edit target, swap the existing date
+                    // span; only append when none exists.
+                    text =
+                        when {
+                            target != null -> replaceSpan(text, target, date.toString())
+                            dateSpan != null -> replaceSpan(text, dateSpan, date.toString())
+                            else -> "$text $date".trim()
+                        }
                     replaceTarget = null
                 },
                 onDismiss = {
@@ -360,7 +414,12 @@ fun CaptureSheet(
                 initialTime = parsed.scheduledTime,
                 onTimeSelected = { time ->
                     val target = replaceTarget?.takeIf { it.entity == CaptureEntity.TIME }
-                    text = if (target != null) replaceSpan(text, target, time) else "$text $time".trim()
+                    text =
+                        when {
+                            target != null -> replaceSpan(text, target, time)
+                            timeSpan != null -> replaceSpan(text, timeSpan, time)
+                            else -> "$text $time".trim()
+                        }
                     replaceTarget = null
                 },
                 onDismiss = {

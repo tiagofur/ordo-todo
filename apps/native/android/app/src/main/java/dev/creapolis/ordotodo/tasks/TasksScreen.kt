@@ -143,14 +143,22 @@ fun TasksScreen(tasksViewModel: TasksViewModel, hoyViewModel: HoyViewModel) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = filter == TasksFilter.UPCOMING,
-                    onClick = { filter = TasksFilter.UPCOMING },
+                    onClick = {
+                        filter = TasksFilter.UPCOMING
+                        // A project pick under Proyectos used to leak into the
+                        // other segments as a silent filter.
+                        if (projectFilter != null) tasksViewModel.setProject(null)
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                 ) {
                     Text(stringResource(R.string.tasks_upcoming))
                 }
                 SegmentedButton(
                     selected = filter == TasksFilter.UNDATED,
-                    onClick = { filter = TasksFilter.UNDATED },
+                    onClick = {
+                        filter = TasksFilter.UNDATED
+                        if (projectFilter != null) tasksViewModel.setProject(null)
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                 ) {
                     Text(stringResource(R.string.tasks_undated))

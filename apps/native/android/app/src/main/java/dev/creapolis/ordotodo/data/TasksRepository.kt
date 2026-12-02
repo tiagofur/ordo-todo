@@ -5,6 +5,7 @@ import dev.creapolis.ordotodo.hoy.TaskCreateApi
 import dev.creapolis.ordotodo.hoy.TaskStatusApi
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -135,13 +136,13 @@ class TasksRepository(
         return json.decodeFromString(raw)
     }
 
-    suspend fun updateTask(id: String, patch: Map<String, String?>) {
-        val body = buildJsonObject {
-            for ((key, value) in patch) {
-                if (value == null) put(key, JsonNull) else put(key, value)
-            }
-        }
-        updateTask(id, body)
+    /**
+     * Partial edit (F1d): mirrors backend `UpdateTaskDto`. Only the keys in
+     * [patch] are sent; [JsonNull] clears dates, time and project, numbers
+     * keep their type — never stringified (offline edits used to corrupt).
+     */
+    suspend fun updateTask(id: String, patch: Map<String, JsonElement>) {
+        updateTask(id, JsonObject(java.util.LinkedHashMap(patch)))
     }
 
     /** Project picker source (`GET /projects/all`, array of props). */

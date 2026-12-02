@@ -14,11 +14,14 @@ import dev.creapolis.ordotodo.MainActivity
 import dev.creapolis.ordotodo.R
 import dev.creapolis.ordotodo.data.ApiClient
 import dev.creapolis.ordotodo.data.DayStore
+import dev.creapolis.ordotodo.data.DefaultOutboxApi
+import dev.creapolis.ordotodo.data.HabitCompletion
 import dev.creapolis.ordotodo.data.HabitToday
 import dev.creapolis.ordotodo.data.HabitsRepository
+import dev.creapolis.ordotodo.data.OutboxOp
+import dev.creapolis.ordotodo.data.OutboxSyncEngine
 import dev.creapolis.ordotodo.data.SessionStore
-import dev.creapolis.ordotodo.hoy.HabitOp
-import dev.creapolis.ordotodo.hoy.HabitSync
+import dev.creapolis.ordotodo.data.TasksRepository
 import dev.creapolis.ordotodo.widget.refreshOrdoWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +65,13 @@ class HabitReminders(private val context: Context) {
     fun cancel(habitId: String) {
         context.getSystemService(AlarmManager::class.java)?.cancel(pending(habitId, null))
         prefs().edit().putStringSet(KEY_IDS, scheduledIds() - habitId).apply()
+    }
+
+    /** Cancels every scheduled habit alarm (sign-out / account deletion). */
+    fun cancelAll() {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        scheduledIds().forEach { manager.cancel(pending(it, null)) }
+        prefs().edit().clear().apply()
     }
 
     private fun schedule(manager: AlarmManager, habit: HabitToday, triggerAtEpoch: Long) {
@@ -159,7 +169,7 @@ private fun showReminder(context: Context, habitId: String, name: String) {
         )
     val notification =
         NotificationCompat.Builder(app, REMINDER_CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(name)
             .setContentText(app.getString(R.string.reminder_text))
             .setAutoCancel(true)
@@ -196,7 +206,7 @@ class HabitReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** "Done" action: enqueue the check-in and push it, then clear + refresh. */
+/** "Done" action: queue the check-in in the unified outbox, drain, refresh. */
 class HabitReminderDoneReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val habitId = intent.getStringExtra(EXTRA_HABIT) ?: return
@@ -204,8 +214,22 @@ class HabitReminderDoneReceiver : BroadcastReceiver() {
             val app = context.applicationContext
             val deps = reminderDeps(context)
             try {
-                deps.day.enqueueHabit(HabitOp(habitId, true))
-                HabitSync(deps.habits).sync(deps.day)
+                // Optimistic cache flip so the widget and the next paint agree.
+                deps.day.loadHabits()?.let { cached ->
+                    fun flip(habit: HabitToday): HabitToday =
+                        if (habit.id == habitId) habit.copy(completions = listOf(HabitCompletion())) else habit
+                    deps.day.saveHabits(cached.copy(habits = cached.habits.map(::flip)))
+                }
+                // The unified outbox is the only writer: the legacy HabitSync
+                // queue drained it and lost the cached flip before refreshes.
+                deps.day.enqueueOp(OutboxOp.HabitCheck(habitId, true, System.currentTimeMillis()))
+                try {
+                    val api = ApiClient(BuildConfig.API_BASE_URL, SessionStore.from(app))
+                    OutboxSyncEngine(
+                        DefaultOutboxApi(TasksRepository(api), deps.habits),
+                    ).sync(deps.day)
+                } catch (_: Exception) {
+                }
                 refreshOrdoWidget(app)
             } catch (_: Exception) {
                 // The op stays queued; the next pull drains it.

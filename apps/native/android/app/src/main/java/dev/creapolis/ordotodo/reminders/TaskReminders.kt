@@ -14,15 +14,22 @@ import dev.creapolis.ordotodo.MainActivity
 import dev.creapolis.ordotodo.R
 import dev.creapolis.ordotodo.data.ApiClient
 import dev.creapolis.ordotodo.data.DayStore
+import dev.creapolis.ordotodo.data.DefaultOutboxApi
+import dev.creapolis.ordotodo.data.HabitsRepository
 import dev.creapolis.ordotodo.data.OutboxOp
+import dev.creapolis.ordotodo.data.OutboxSyncEngine
 import dev.creapolis.ordotodo.data.SessionStore
 import dev.creapolis.ordotodo.data.TasksRepository
 import dev.creapolis.ordotodo.data.TodayTask
+import dev.creapolis.ordotodo.settings.AppSettings
 import dev.creapolis.ordotodo.widget.refreshOrdoWidget
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 const val TASK_REMINDER_CHANNEL = "task_reminders"
 
@@ -77,6 +84,13 @@ class TaskReminders(private val context: Context) {
         prefs().edit().putStringSet(KEY_IDS, scheduledIds() - taskId).apply()
     }
 
+    /** Cancels every scheduled task alarm (sign-out / account deletion). */
+    fun cancelAll() {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        scheduledIds().forEach { manager.cancel(pending(it, null)) }
+        prefs().edit().clear().apply()
+    }
+
     private fun schedule(manager: AlarmManager, taskId: String, taskTitle: String, triggerAtEpoch: Long) {
         val pending = pending(taskId, taskTitle)
         manager.cancel(pending)
@@ -119,6 +133,7 @@ class TaskReminders(private val context: Context) {
 internal data class TaskReminderDeps(
     val day: DayStore,
     val tasks: TasksRepository,
+    val habits: HabitsRepository,
     val reminders: TaskReminders,
 )
 
@@ -129,8 +144,22 @@ internal fun taskReminderDeps(context: Context): TaskReminderDeps {
     return TaskReminderDeps(
         day = DayStore.from(app),
         tasks = TasksRepository(api),
+        habits = HabitsRepository(api),
         reminders = TaskReminders(app),
     )
+}
+
+/**
+ * Best-effort drain after a receiver queues an op: online it syncs at once,
+ * offline the op stays queued for the next app open. The queue is the only
+ * writer — the receivers never also hit the API directly, which used to send
+ * every notification action twice.
+ */
+internal suspend fun drainOutboxBestEffort(deps: TaskReminderDeps) {
+    try {
+        OutboxSyncEngine(DefaultOutboxApi(deps.tasks, deps.habits)).sync(deps.day)
+    } catch (_: Exception) {
+    }
 }
 
 private fun BroadcastReceiver.goAsync(block: suspend () -> Unit) {
@@ -193,7 +222,7 @@ private fun showTaskReminder(context: Context, taskId: String, title: String, ti
     val contentText = time ?: app.getString(R.string.reminder_text)
     val notification =
         NotificationCompat.Builder(app, TASK_REMINDER_CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(contentText)
             .setAutoCancel(true)
@@ -232,7 +261,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** "Done" action from notification: completes task and cancels notification. */
+/** "Done" action from notification: queue the flip, drain best-effort, refresh. */
 class TaskReminderDoneReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val taskId = intent.getStringExtra(TaskReminderReceiver.EXTRA_TASK_ID) ?: return
@@ -241,7 +270,6 @@ class TaskReminderDoneReceiver : BroadcastReceiver() {
             val deps = taskReminderDeps(context)
             try {
                 deps.day.enqueueOp(OutboxOp.StatusFlip(taskId, true, System.currentTimeMillis()))
-                deps.tasks.complete(taskId)
                 deps.day.loadDay()?.let { d ->
                     fun List<TodayTask>.patch() = map {
                         if (it.id == taskId) it.copy(status = "COMPLETED") else it
@@ -255,6 +283,7 @@ class TaskReminderDoneReceiver : BroadcastReceiver() {
                     )
                     deps.day.saveDay(updated)
                 }
+                drainOutboxBestEffort(deps)
                 refreshOrdoWidget(app)
             } catch (_: Exception) {
                 // Op stays queued in outbox
@@ -279,9 +308,8 @@ class TaskReminderSnoozeReceiver : BroadcastReceiver() {
             try {
                 if (isTomorrow) {
                     val tomorrow = LocalDate.now().plusDays(1).toString()
-                    val patch = mapOf("scheduledDate" to tomorrow)
+                    val patch = buildJsonObject { put("scheduledDate", tomorrow) }
                     deps.day.enqueueOp(OutboxOp.EditTask(taskId, patch, System.currentTimeMillis()))
-                    deps.tasks.updateTask(taskId, patch)
                     deps.day.loadDay()?.let { d ->
                         fun List<TodayTask>.filterOut() = filter { it.id != taskId }
                         val updated = d.copy(
@@ -294,6 +322,7 @@ class TaskReminderSnoozeReceiver : BroadcastReceiver() {
                         deps.day.saveDay(updated)
                     }
                     deps.reminders.cancel(taskId)
+                    drainOutboxBestEffort(deps)
                 } else {
                     val snoozeEpoch = calculateSnoozeEpoch(System.currentTimeMillis(), minutes)
                     deps.reminders.scheduleSnooze(taskId, title, snoozeEpoch)
@@ -312,16 +341,22 @@ class TaskReminderSnoozeReceiver : BroadcastReceiver() {
     }
 }
 
-/** Reboots reschedule task alarms from the cached snapshot. */
+/** Reboots reschedule task alarms from the cached snapshots. */
 class TaskReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         goAsync {
+            val app = context.applicationContext
             val deps = taskReminderDeps(context)
-            val cachedDay = deps.day.loadDay() ?: return@goAsync
-            val allTasks = cachedDay.overdue + cachedDay.dueToday + cachedDay.scheduledToday +
-                cachedDay.available + cachedDay.notYetAvailable
-            deps.reminders.rescheduleAll(allTasks)
+            // The lead lives in Settings; the old boot path silently reset it to 0.
+            val lead = AppSettings.from(app).reminderLeadMinutes.first()
+            val dayTasks = deps.day.loadDay()?.let {
+                it.overdue + it.dueToday + it.scheduledToday + it.available + it.notYetAvailable
+            } ?: emptyList()
+            // Merge the whole cached list so tasks scheduled for later days
+            // keep their alarms after a reboot, not only today's.
+            val allTasks = (dayTasks + (deps.day.loadTasks() ?: emptyList())).distinctBy { it.id }
+            deps.reminders.rescheduleAll(allTasks, lead)
         }
     }
 }

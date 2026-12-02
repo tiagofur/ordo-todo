@@ -39,6 +39,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 sealed interface HoyUiState {
     data object Loading : HoyUiState
@@ -398,7 +402,7 @@ class HoyViewModel(
     /** Opens the detail screen, prefilled from cache, then completed from the server. */
     fun openDetail(task: TodayTask) {
         lastOpenedTask = task
-        _detail.value =
+        val initial =
             TaskEditState(
                 taskId = task.id,
                 title = task.title,
@@ -409,9 +413,15 @@ class HoyViewModel(
                 projectId = task.project?.id,
             )
         if (task.pendingSync) {
-            _detail.value = _detail.value?.copy(loading = false)
+            // Local capture still queued: edits diff against the queued create
+            // so Save can update it before the server ever saw the task.
+            _detail.value = initial.copy(
+                loading = false,
+                localBaseline = initial.edited(),
+            )
             return
         }
+        _detail.value = initial
         viewModelScope.launch {
             ensureProjects()
             try {
@@ -674,15 +684,18 @@ class HoyViewModel(
             try {
                 tasks.updateTask(current.taskId, patch)
                 _events.send(Snack(R.string.detail_updated))
+                // Close here, not from a UI event collector: opened from the
+                // Tareas tab no screen collected the event and the sheet
+                // froze forever with the spinner.
+                closeDetail()
                 pullDay(hasCache = true)
             } catch (_: UnauthorizedException) {
                 session.clear()
                 _detail.value = _detail.value?.copy(saving = false)
             } catch (_: NetworkException) {
-                val patchMap = patch.mapValues { (_, value) ->
-                    if (value is kotlinx.serialization.json.JsonPrimitive && value.isString) value.content else value.toString()
-                }
-                day.enqueueOp(OutboxOp.EditTask(current.taskId, patchMap, System.currentTimeMillis()))
+                // Keep the real JSON types: JsonNull clears the field and
+                // numbers stay numbers so the queued PATCH re-applies cleanly.
+                day.enqueueOp(OutboxOp.EditTask(current.taskId, patch, System.currentTimeMillis()))
                 _events.send(Snack(R.string.today_saved_offline))
                 _detail.value = _detail.value?.copy(saving = false)
                 closeDetail()
@@ -711,6 +724,7 @@ class HoyViewModel(
                     undoTaskId = task.id,
                 ),
             )
+            onQueueChanged()
             when (syncOutbox()) {
                 SyncOutcome.Unauthorized -> session.clear()
                 SyncOutcome.WaitingForNetwork -> show(updated, isOffline = true)
@@ -831,7 +845,7 @@ class HoyViewModel(
                 day.saveDay(updated)
                 show(updated, isOffline = false)
             }
-            val patch = mapOf("scheduledDate" to tomorrow)
+            val patch = buildJsonObject { put("scheduledDate", tomorrow) }
             try {
                 tasks.updateTask(task.id, patch)
             } catch (_: NetworkException) {
@@ -845,6 +859,7 @@ class HoyViewModel(
                     undoReschedule = task.id to originalDate,
                 ),
             )
+            onQueueChanged()
             when (syncOutbox()) {
                 SyncOutcome.Unauthorized -> session.clear()
                 SyncOutcome.WaitingForNetwork -> Unit
@@ -855,7 +870,10 @@ class HoyViewModel(
 
     fun undoReschedule(taskId: String, previousDate: String?) {
         viewModelScope.launch {
-            val patch = mapOf("scheduledDate" to previousDate)
+            val patch =
+                buildJsonObject {
+                    if (previousDate == null) put("scheduledDate", JsonNull) else put("scheduledDate", previousDate)
+                }
             try {
                 tasks.updateTask(taskId, patch)
             } catch (_: NetworkException) {
@@ -863,13 +881,14 @@ class HoyViewModel(
             } catch (_: Exception) {
                 // best effort
             }
+            onQueueChanged()
             pullDay(hasCache = true)
         }
     }
 
     fun updateTaskPriority(taskId: String, priority: String) {
         viewModelScope.launch {
-            val patch = mapOf("priority" to priority)
+            val patch = buildJsonObject { put("priority", priority) }
             day.loadDay()?.let { d ->
                 fun List<TodayTask>.patchPrio() = map {
                     if (it.id == taskId) it.copy(priority = priority) else it
@@ -891,6 +910,7 @@ class HoyViewModel(
             } catch (_: Exception) {
                 // best effort
             }
+            onQueueChanged()
             when (syncOutbox()) {
                 SyncOutcome.Unauthorized -> session.clear()
                 SyncOutcome.WaitingForNetwork -> Unit
@@ -901,7 +921,10 @@ class HoyViewModel(
 
     fun moveTaskToProject(taskId: String, projectId: String?) {
         viewModelScope.launch {
-            val patch = mapOf("projectId" to projectId)
+            val patch =
+                buildJsonObject {
+                    if (projectId == null) put("projectId", JsonNull) else put("projectId", projectId)
+                }
             val project = _projects.value.firstOrNull { it.id == projectId }?.let {
                 dev.creapolis.ordotodo.data.TodayProject(it.id, it.name, it.color, it.workspaceId)
             }
@@ -926,6 +949,7 @@ class HoyViewModel(
             } catch (_: Exception) {
                 // best effort
             }
+            onQueueChanged()
             when (syncOutbox()) {
                 SyncOutcome.Unauthorized -> session.clear()
                 SyncOutcome.WaitingForNetwork -> Unit
@@ -1035,12 +1059,15 @@ class HoyViewModel(
                 val patch = triageTask(taskId, target, todayStr, tomorrowStr)
                 tasks.updateTask(
                     taskId,
-                    mapOf(
-                        "scheduledDate" to patch.scheduledDate,
-                        "dueDate" to patch.dueDate,
-                    ),
+                    buildJsonObject {
+                        if (patch.scheduledDate == null) put("scheduledDate", JsonNull)
+                        else put("scheduledDate", patch.scheduledDate)
+                        if (patch.dueDate == null) put("dueDate", JsonNull)
+                        else put("dueDate", patch.dueDate)
+                    },
                 )
                 _events.send(Snack(R.string.overdue_triaged))
+                onQueueChanged()
                 pullDay(hasCache = true)
             } catch (_: Exception) {
                 _events.send(Snack(R.string.auth_error_network))
@@ -1061,13 +1088,16 @@ class HoyViewModel(
                 for (patch in patches) {
                     tasks.updateTask(
                         patch.taskId,
-                        mapOf(
-                            "scheduledDate" to patch.scheduledDate,
-                            "dueDate" to patch.dueDate,
-                        ),
+                        buildJsonObject {
+                            if (patch.scheduledDate == null) put("scheduledDate", JsonNull)
+                            else put("scheduledDate", patch.scheduledDate)
+                            if (patch.dueDate == null) put("dueDate", JsonNull)
+                            else put("dueDate", patch.dueDate)
+                        },
                     )
                 }
                 _events.send(Snack(R.string.overdue_all_triaged))
+                onQueueChanged()
                 pullDay(hasCache = true)
             } catch (_: Exception) {
                 _events.send(Snack(R.string.auth_error_network))
@@ -1102,6 +1132,7 @@ class HoyViewModel(
             try {
                 tasks.applyDayPlan(plan.proposalId)
                 _events.send(Snack(R.string.replan_applied))
+                onQueueChanged()
                 closeReplan()
                 pullDay(hasCache = true)
             } catch (_: Exception) {
@@ -1195,6 +1226,7 @@ class HoyViewModel(
                     ritualRepo.acceptMorningTimebox()
                 }
                 _events.send(Snack(R.string.ritual_morning_completed))
+                onQueueChanged()
                 closeRitual()
                 pullDay(hasCache = true)
             } catch (_: Exception) {
@@ -1208,6 +1240,7 @@ class HoyViewModel(
             try {
                 ritualRepo.completeEvening(moves)
                 _events.send(Snack(R.string.ritual_evening_completed))
+                onQueueChanged()
                 closeRitual()
                 pullDay(hasCache = true)
             } catch (_: Exception) {

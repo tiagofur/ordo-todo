@@ -99,6 +99,9 @@ class FocusService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // stopService() paths skip the ACTION_STOP branch; removing the
+        // foreground state here guarantees the notification goes away.
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         scope.cancel()
     }
 
@@ -112,7 +115,12 @@ class FocusService : Service() {
                 Intent(context, FocusService::class.java).apply {
                     action = ACTION_START
                 }
-            ContextCompat.startForegroundService(context, intent)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (_: Exception) {
+                // Background FGS launches can be rejected (Android 12+);
+                // the session state is already persisted in FocusStore.
+            }
         }
 
         fun stop(context: Context) {
@@ -120,7 +128,10 @@ class FocusService : Service() {
                 Intent(context, FocusService::class.java).apply {
                     action = ACTION_STOP
                 }
-            context.startService(intent)
+            // startService() throws IllegalStateException when called from the
+            // background (alarm/notification receivers); stopService() is
+            // always allowed and onDestroy removes the notification.
+            context.stopService(intent)
         }
 
         fun sync(context: Context) {
@@ -128,7 +139,11 @@ class FocusService : Service() {
                 Intent(context, FocusService::class.java).apply {
                     action = ACTION_SYNC
                 }
-            ContextCompat.startForegroundService(context, intent)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (_: Exception) {
+                // Same background restriction; the app reconciles on next open.
+            }
         }
     }
 }

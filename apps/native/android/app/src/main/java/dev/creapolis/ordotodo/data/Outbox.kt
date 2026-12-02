@@ -3,6 +3,7 @@ package dev.creapolis.ordotodo.data
 import dev.creapolis.ordotodo.hoy.SyncOutcome
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Unified outbox operation (ODD 051 S4).
@@ -37,7 +38,11 @@ sealed interface OutboxOp {
     @SerialName("edit_task")
     data class EditTask(
         val taskId: String,
-        val patch: Map<String, String?>,
+        // Real JSON elements (JsonNull clears, JsonPrimitive(Int) stays a
+        // number): stringifying the patch used to corrupt cleared dates,
+        // estimates and recurrence into literal "null"/"30" strings that the
+        // backend rejected with 400, silently losing offline edits.
+        val patch: Map<String, JsonElement> = emptyMap(),
         override val at: Long = 0L,
     ) : OutboxOp
 
@@ -76,7 +81,7 @@ interface OutboxApi {
 
     suspend fun reopenTask(id: String)
 
-    suspend fun updateTask(id: String, patch: Map<String, String?>)
+    suspend fun updateTask(id: String, patch: Map<String, JsonElement>)
 
     suspend fun deleteTask(id: String)
 
@@ -96,7 +101,8 @@ class DefaultOutboxApi(
 
     override suspend fun reopenTask(id: String) = tasks.reopen(id)
 
-    override suspend fun updateTask(id: String, patch: Map<String, String?>) = tasks.updateTask(id, patch)
+    override suspend fun updateTask(id: String, patch: Map<String, JsonElement>) =
+        tasks.updateTask(id, patch)
 
     override suspend fun deleteTask(id: String) = tasks.deleteTask(id)
 
