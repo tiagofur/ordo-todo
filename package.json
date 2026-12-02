@@ -24,7 +24,7 @@
   "overrides": {
     "express": "^5.3.0",
     "cookie": "^0.7.2",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.0",
     "semver": "^7.6.3",
     "micromatch": "^4.0.8",
     "xmldom": "npm:@xmldom/xmldom@^0.8.15",
@@ -46,7 +46,10 @@
     "effect": "^3.22.1",
     "minimatch": "^11.0.1",
     "glob": "^14.0.2",
-    "cron": "^4.4.2"
+    "cron": "^4.4.2",
+    "engine.io-client": {
+      "ws": "^8.23.0"
+    }
   },
   "packageManager": "npm@12.2.3",
   "workspaces": [
