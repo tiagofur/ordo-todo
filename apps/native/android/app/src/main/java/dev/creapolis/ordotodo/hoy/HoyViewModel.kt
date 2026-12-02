@@ -672,6 +672,8 @@ class HoyViewModel(
                     show(updated, isOffline = false)
                 }
                 _events.send(Snack(R.string.detail_updated))
+                // Tareas renders queued local captures too: let it re-read.
+                onQueueChanged()
                 closeDetail()
             }
             return

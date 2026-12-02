@@ -211,10 +211,8 @@ fun OverdueTriageCard(
                                 if (expanded) {
                                     stringResource(R.string.overdue_show_less)
                                 } else {
-                                    stringResource(
-                                        R.string.overdue_show_all,
-                                        tasks.size - OVERDUE_COLLAPSED_COUNT,
-                                    )
+                                    // "Ver todas (N)" — N es el total, no el remanente.
+                                    stringResource(R.string.overdue_show_all, tasks.size)
                                 },
                             style = MaterialTheme.typography.labelMedium,
                             color = scheme.error,
