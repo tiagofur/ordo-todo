@@ -193,7 +193,7 @@ fun FocusStartSheet(
                     enabled = !starting,
                 ) {
                     if (starting) {
-                        CircularProgressIndicator()
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
                         Text(stringResource(R.string.timer_start))
                     }

@@ -190,7 +190,7 @@ private fun OrdoRoot(
         val taskList: TasksViewModel =
             viewModel(factory = factory { TasksViewModel(tasks, session, day) { hoy.refresh() } })
         SideEffect { hoy.onQueueChanged = taskList::reloadQuietly }
-        OrdoNav(hoy = hoy, focus = focus, taskList = taskList, session = session, launchIntents = launchIntents, settings = settings, timers = timers)
+        OrdoNav(hoy = hoy, focus = focus, taskList = taskList, session = session, launchIntents = launchIntents, settings = settings, timers = timers, day = day)
     } else {
         val login: AuthViewModel = viewModel(factory = factory { AuthViewModel(auth) })
         val pendingIntent by launchIntents.collectAsStateWithLifecycle()
@@ -235,6 +235,7 @@ private fun OrdoNav(
     launchIntents: MutableStateFlow<Intent?>,
     settings: AppSettings,
     timers: TimerRepository,
+    day: DayStore,
 ) {
     var tab by remember { mutableStateOf(OrdoTab.HOY) }
     val context = LocalContext.current
@@ -247,7 +248,11 @@ private fun OrdoNav(
         val app = context.applicationContext
         if (dayState is HoyUiState.Content) {
             refreshOrdoWidget(context)
-            val allTasks = (dayState as HoyUiState.Content).sections.flatMap { it.tasks }
+            val hoyTasks = (dayState as HoyUiState.Content).sections.flatMap { it.tasks }
+            // Merge the cached whole list so tasks scheduled for later days
+            // keep their alarms, not only today's rows.
+            val cachedAll = day.loadTasks().orEmpty()
+            val allTasks = (hoyTasks + cachedAll).distinctBy { it.id }
             TaskReminders(app).rescheduleAll(allTasks, reminderLead)
         }
         if (habitsUi.canScheduleReminders) HabitReminders(app).rescheduleAll(habitsUi.habits)

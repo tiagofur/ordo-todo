@@ -1,6 +1,7 @@
 package dev.creapolis.ordotodo.habits
 
 import dev.creapolis.ordotodo.data.HabitToday
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -53,10 +54,11 @@ fun buildHabitCreate(
 }
 
 /**
- * Partial edit (F3c): mirrors backend `UpdateHabitDto`. Blank time/count
- * means "leave unchanged" (clearing arrives with an explicit null UI, not
- * this sheet). Null when a present field is invalid; an empty object when
- * everything matches the original.
+ * Partial edit (F3c): mirrors backend `UpdateHabitDto`. Clearing arrives as
+ * an explicit JSON null (`preferredTime` is nullable in the schema), and
+ * "Anytime" is the real `ANYTIME` enum value — the sheet can no longer
+ * silently skip both changes. Null when a present field is invalid; an
+ * empty object when everything matches the original.
  */
 fun buildHabitPatch(
     original: HabitToday,
@@ -66,14 +68,14 @@ fun buildHabitPatch(
     countText: String,
 ): JsonObject? {
     if (invalidTimeOrCount(timeText, countText)) return null
-    val time = if (timeText.isBlank()) original.preferredTime else parseHabitTime(timeText)
+    val time = if (timeText.isBlank()) null else parseHabitTime(timeText)
     val count = if (countText.isBlank()) original.targetCount else parseHabitCount(countText)
     return buildJsonObject {
         if (name.trim().isNotEmpty() && name.trim() != original.name) put("name", name.trim())
-        if (timeOfDay != original.timeOfDay) {
-            if (timeOfDay != null) put("timeOfDay", timeOfDay)
+        if (timeOfDay != null && timeOfDay != original.timeOfDay) put("timeOfDay", timeOfDay)
+        if (time != original.preferredTime) {
+            if (time == null) put("preferredTime", JsonNull) else put("preferredTime", time)
         }
-        if (time != original.preferredTime && time != null) put("preferredTime", time)
         if (count != original.targetCount && count != null) put("targetCount", count)
     }
 }

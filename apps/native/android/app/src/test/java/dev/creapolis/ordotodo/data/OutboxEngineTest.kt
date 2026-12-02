@@ -2,6 +2,14 @@ package dev.creapolis.ordotodo.data
 
 import dev.creapolis.ordotodo.hoy.SyncOutcome
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,9 +57,11 @@ class OutboxEngineTest {
             calls.add("reopen:$id")
         }
 
-        override suspend fun updateTask(id: String, patch: Map<String, String?>) {
+        override suspend fun updateTask(id: String, patch: Map<String, JsonElement>) {
             failures[id]?.let { throw it }
-            calls.add("update:$id:$patch")
+            // Log the exact JSON payload the backend would receive.
+            val body = JsonObject(java.util.LinkedHashMap(patch))
+            calls.add("update:$id:${Json.encodeToString(JsonObject.serializer(), body)}")
         }
 
         override suspend fun deleteTask(id: String) {
@@ -145,7 +155,11 @@ class OutboxEngineTest {
     fun deleteOnExistingTaskInvalidatesPriorPendingStatusAndEdits() = runBlocking {
         val ops = listOf(
             OutboxOp.StatusFlip(taskId = "server-task", done = true, at = 1L),
-            OutboxOp.EditTask(taskId = "server-task", patch = mapOf("title" to "Edited"), at = 2L),
+            OutboxOp.EditTask(
+                taskId = "server-task",
+                patch = mapOf("title" to JsonPrimitive("Edited")),
+                at = 2L,
+            ),
             OutboxOp.DeleteTask(taskId = "server-task", at = 3L),
         )
         val store = FakeOutboxStore(ops)
@@ -162,7 +176,11 @@ class OutboxEngineTest {
         val ops = listOf(
             OutboxOp.CreateTask(localId = "local-42", title = "New task", at = 1L),
             OutboxOp.StatusFlip(taskId = "local-42", done = true, at = 2L),
-            OutboxOp.EditTask(taskId = "local-42", patch = mapOf("priority" to "HIGH"), at = 3L),
+            OutboxOp.EditTask(
+                taskId = "local-42",
+                patch = mapOf("priority" to JsonPrimitive("HIGH")),
+                at = 3L,
+            ),
         )
         val store = FakeOutboxStore(ops)
         val api = FakeOutboxApi(createResults = mapOf("local-42" to "real-server-id-99"))
@@ -177,11 +195,45 @@ class OutboxEngineTest {
             listOf(
                 "create:local-42:New task",
                 "complete:real-server-id-99",
-                "update:real-server-id-99:{priority=HIGH}",
+                """update:real-server-id-99:{"priority":"HIGH"}""",
             ),
             api.calls,
         )
         assertTrue(store.ops.isEmpty())
+    }
+
+    /**
+     * Regression (offline edit corruption): the queued PATCH must keep real
+     * JSON types across the DataStore round-trip — explicit null clears the
+     * field and estimates stay numbers, never "null"/"30" strings.
+     */
+    @Test
+    fun editPatchKeepsJsonTypesAcrossPersistence() {
+        val op =
+            OutboxOp.EditTask(
+                taskId = "t1",
+                patch =
+                    buildJsonObject {
+                        put("scheduledDate", JsonNull)
+                        put("estimatedMinutes", 30)
+                    },
+                at = 1L,
+            )
+        val json = Json { ignoreUnknownKeys = true }
+        val encoded = json.encodeToString(ListSerializer(OutboxOp.serializer()), listOf(op))
+        assertTrue(encoded.contains("\"estimatedMinutes\":30"))
+        assertTrue(encoded.contains("\"scheduledDate\":null"))
+
+        val decoded = json.decodeFromString(ListSerializer(OutboxOp.serializer()), encoded)
+        val patch = (decoded.single() as OutboxOp.EditTask).patch
+        assertEquals(JsonNull, patch["scheduledDate"])
+        assertEquals(JsonPrimitive(30), patch["estimatedMinutes"])
+
+        val body = JsonObject(java.util.LinkedHashMap(patch))
+        assertEquals(
+            """{"scheduledDate":null,"estimatedMinutes":30}""",
+            Json.encodeToString(JsonObject.serializer(), body),
+        )
     }
 
     @Test

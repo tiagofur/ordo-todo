@@ -107,7 +107,15 @@ fun TaskDetailScreen(
     BackHandler(onBack = onClose)
 
     val original = state.original
-    val dirty = original != null && buildTaskPatch(original, state.edited()) != null
+    // Server tasks diff against the server copy; offline local captures diff
+    // against the queued create snapshot so Save stays reachable (it updates
+    // the pending outbox create instead of PATCHing).
+    val dirty =
+        if (original != null) {
+            buildTaskPatch(original, state.edited()) != null
+        } else {
+            state.localBaseline?.let { state.edited() != it } ?: false
+        }
     val dateBad = state.scheduledDate.isNotBlank() && parseDateText(state.scheduledDate) == null
     val timeBad = state.scheduledTime.isNotBlank() && parseTimeText(state.scheduledTime) == null
     val dueBad = state.dueDate.isNotBlank() && parseDateText(state.dueDate) == null

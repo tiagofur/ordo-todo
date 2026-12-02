@@ -65,6 +65,16 @@ class FocusViewModel(
             loadTodayStats()
             restore()
         }
+        // Notification buttons, the end alarm and the widget mutate FocusStore
+        // directly; mirror those changes so the mini-player never goes stale.
+        viewModelScope.launch {
+            store.flow().collect { state ->
+                if (state != _focus.value) {
+                    _focus.value = state
+                    if (state != null) _tick.value = System.currentTimeMillis()
+                }
+            }
+        }
     }
 
     fun canScheduleExact(): Boolean = alarms.canExact()
@@ -252,6 +262,21 @@ class FocusViewModel(
             loadTodayStats()
             _events.send(Snack(if (completed) R.string.timer_completed else R.string.timer_stopped))
         }
+    }
+
+    /**
+     * Stop from the in-app player: same 80% credit rule the notification
+     * action applies, so an almost-finished pomodoro counts wherever the
+     * user stops it.
+     */
+    fun stopFromUi() {
+        val current = _focus.value ?: return
+        val credited =
+            PomodoroCycle.isCredited(
+                elapsedMs(current, System.currentTimeMillis()),
+                current.plannedDurationMs,
+            )
+        stop(credited)
     }
 
     /** Reconciles local state with the server (startup, alarm, conflicts). */

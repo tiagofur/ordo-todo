@@ -224,6 +224,8 @@ fun AuthScreen(viewModel: AuthViewModel) {
                 ) {
                     if (state.busy) {
                         CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     } else {

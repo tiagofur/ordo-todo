@@ -26,6 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -143,6 +147,8 @@ fun OverdueTriageCard(
     if (tasks.isEmpty()) return
 
     val scheme = MaterialTheme.colorScheme
+    // Beyond five, the rest stay one tap away instead of hidden forever.
+    var expanded by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -178,7 +184,7 @@ fun OverdueTriageCard(
             border = androidx.compose.foundation.BorderStroke(1.dp, scheme.error.copy(alpha = 0.25f)),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                val visible = tasks.take(5)
+                val visible = if (expanded) tasks else tasks.take(OVERDUE_COLLAPSED_COUNT)
                 visible.forEachIndexed { index, task ->
                     if (index > 0) {
                         androidx.compose.material3.HorizontalDivider(
@@ -191,10 +197,34 @@ fun OverdueTriageCard(
                         onTriage = { target -> onTriageTask(task.id, target) },
                     )
                 }
+                if (tasks.size > OVERDUE_COLLAPSED_COUNT) {
+                    androidx.compose.material3.HorizontalDivider(
+                        thickness = 0.75.dp,
+                        color = scheme.outlineVariant.copy(alpha = 0.35f),
+                    )
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            text =
+                                if (expanded) {
+                                    stringResource(R.string.overdue_show_less)
+                                } else {
+                                    // "Ver todas (N)" — N es el total, no el remanente.
+                                    stringResource(R.string.overdue_show_all, tasks.size)
+                                },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = scheme.error,
+                        )
+                    }
+                }
             }
         }
     }
 }
+
+private const val OVERDUE_COLLAPSED_COUNT = 5
 
 @Composable
 private fun OverdueTaskRow(

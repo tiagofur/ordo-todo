@@ -62,8 +62,7 @@ import dev.creapolis.ordotodo.data.ApiClient
 import dev.creapolis.ordotodo.data.SessionStore
 import dev.creapolis.ordotodo.data.TimerRepository
 import dev.creapolis.ordotodo.data.UnauthorizedException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import dev.creapolis.ordotodo.data.clearAccountData
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -529,11 +528,26 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
                                 .clickable {
-                                    context.startActivity(
+                                    // ACTION_APP_LOCALE_SETTINGS requires the package: data URI
+                                    // on Android 13+; without it it throws ActivityNotFoundException.
+                                    val intent =
                                         Intent(Settings.ACTION_APP_LOCALE_SETTINGS).apply {
+                                            data = android.net.Uri.fromParts("package", context.packageName, null)
                                             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                        },
-                                    )
+                                        }
+                                    try {
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {
+                                        // Fall back to the app's system settings page.
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                    data = android.net.Uri.fromParts("package", context.packageName, null)
+                                                },
+                                            )
+                                        } catch (_: Exception) {
+                                        }
+                                    }
                                 },
                         )
                     }
@@ -629,7 +643,9 @@ fun SettingsScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .clickable {
-                            CoroutineScope(Dispatchers.Main).launch { session.clear() }
+                            // Wipe cache, outbox, focus session, alarms and the
+                            // widget snapshot, not just the tokens.
+                            scope.launch { clearAccountData(context) }
                         },
                 )
             }
@@ -650,9 +666,9 @@ fun SettingsScreen(
                         scope.launch {
                             try {
                                 ApiClient(BuildConfig.API_BASE_URL, session).delete("/users/me")
-                                session.clear()
+                                clearAccountData(context)
                             } catch (_: UnauthorizedException) {
-                                session.clear()
+                                clearAccountData(context)
                             } catch (_: Exception) {
                                 deleting = false
                                 deleteError = true

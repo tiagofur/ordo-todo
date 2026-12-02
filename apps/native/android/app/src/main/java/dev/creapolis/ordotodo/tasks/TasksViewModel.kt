@@ -171,29 +171,40 @@ class TasksViewModel(
         refresh()
     }
 
-    /** Optimistic flip with durable queue; Hoy refreshes through [onChanged]. */
+    /**
+     * Optimistic flip. Online, the direct API call wins (the outbox only
+     * takes over on network failure) so the single-writer rule holds;
+     * offline-created tasks go outbox-only — their flip coalesces behind the
+     * queued create and the local id is reconciled on drain.
+     */
     fun toggle(taskId: String) {
         val current = all.firstOrNull { it.id == taskId }
         val done = !(current?.isDone ?: false)
         all = flipTaskList(all, taskId, done)
         show()
         viewModelScope.launch {
-            day?.enqueueOp(OutboxOp.StatusFlip(taskId, done, System.currentTimeMillis()))
             _events.send(
                 Snack(if (done) R.string.today_marked_done else R.string.today_marked_pending),
             )
-            onChanged()
             if (current != null && !current.pendingSync) {
                 try {
                     if (done) tasks.complete(taskId) else tasks.reopen(taskId)
                     pull()
+                    onChanged()
                 } catch (_: UnauthorizedException) {
                     session?.clear()
                 } catch (_: NetworkException) {
+                    day?.enqueueOp(OutboxOp.StatusFlip(taskId, done, System.currentTimeMillis()))
                     show(isOffline = true)
+                    onChanged()
                 } catch (_: ApiException) {
                     show()
                 }
+            } else {
+                // Server has never seen this task: direct calls would 404 and
+                // the flip used to be dropped entirely (memory-only).
+                day?.enqueueOp(OutboxOp.StatusFlip(taskId, done, System.currentTimeMillis()))
+                onChanged()
             }
         }
     }

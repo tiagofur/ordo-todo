@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
 private val Context.focusDataStore by preferencesDataStore(name = "focus")
@@ -30,6 +32,22 @@ class FocusStore(
         store.edit { prefs ->
             if (state == null) prefs.remove(KEY) else prefs[KEY] = json.encodeToString(state)
         }
+    }
+
+    /**
+     * Live updates so the UI follows actions taken outside this process view
+     * (notification buttons, the end alarm, the widget): receivers mutate the
+     * store directly and the ViewModel was only reconciling once at startup.
+     */
+    fun flow(): Flow<FocusState?> =
+        store.data.map { raw ->
+            raw[KEY]?.let { value ->
+                try {
+                    json.decodeFromString<FocusState>(value)
+                } catch (_: Exception) {
+                    null
+                }
+            }
     }
 
     companion object {

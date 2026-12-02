@@ -95,14 +95,16 @@ class DayStore(
 
     override suspend fun outboxPending(): List<OutboxOp> {
         val raw = store.data.map { it[KEY_OUTBOX] }.first()
-        if (raw != null) {
-            return try {
-                json.decodeFromString(ListSerializer(OutboxOp.serializer()), raw)
+        val current = raw?.let {
+            try {
+                json.decodeFromString(ListSerializer(OutboxOp.serializer()), it)
             } catch (_: Exception) {
                 emptyList()
             }
         }
-        // Legacy migration if KEY_OUTBOX not yet populated
+        // Legacy queues (pre-unified builds) keep migrating even once
+        // KEY_OUTBOX exists: ops stranded in the old habit queue used to
+        // rot there forever after the unified outbox took over.
         val legacyCreates = createPending().map {
             OutboxOp.CreateTask(it.localId, it.title, it.date, it.time, it.priority, it.projectId, it.at)
         }
@@ -114,11 +116,16 @@ class DayStore(
         }
         val migrated = legacyCreates + legacyStatus + legacyHabits
         if (migrated.isNotEmpty()) {
+            val merged = (current ?: emptyList()) + migrated
             store.edit { prefs ->
-                prefs[KEY_OUTBOX] = json.encodeToString(ListSerializer(OutboxOp.serializer()), migrated)
+                prefs[KEY_OUTBOX] = json.encodeToString(ListSerializer(OutboxOp.serializer()), merged)
+                prefs.remove(KEY_CREATE_OPS)
+                prefs.remove(KEY_OPS)
+                prefs.remove(KEY_HABIT_OPS)
             }
+            return merged
         }
-        return migrated
+        return current ?: emptyList()
     }
 
     override suspend fun enqueueOp(op: OutboxOp) {
@@ -268,6 +275,15 @@ class DayStore(
             json.decodeFromString(ListSerializer(TodayTask.serializer()), raw)
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /** Wipes the whole local day snapshot + queues (sign-out / account deletion). */
+    suspend fun clearAll() {
+        store.edit { prefs ->
+            for (key in listOf(KEY_OUTBOX, KEY_CREATE_OPS, KEY_TASKS, KEY_DAY, KEY_OPS, KEY_HABIT_OPS, KEY_HABITS)) {
+                prefs.remove(key)
+            }
         }
     }
 

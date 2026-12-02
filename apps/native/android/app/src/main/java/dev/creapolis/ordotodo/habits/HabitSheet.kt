@@ -64,7 +64,7 @@ import dev.creapolis.ordotodo.hoy.HabitEditState
 import dev.creapolis.ordotodo.hoy.OrdoTimePickerDialog
 import dev.creapolis.ordotodo.ui.theme.OrdoSectionColors
 
-private val MOMENTS = listOf("MORNING", "AFTERNOON", "EVENING", null)
+private val MOMENTS = listOf("MORNING", "AFTERNOON", "EVENING", "ANYTIME")
 
 /**
  * Connected 7-station emerald streak strip (F3d): oldest left, today right.
@@ -72,6 +72,7 @@ private val MOMENTS = listOf("MORNING", "AFTERNOON", "EVENING", null)
 @Composable
 private fun StationsStrip(stations: List<Boolean>) {
     val done = stations.count { it }
+    val doneDaysLabel = stringResource(R.string.habits_strip_days, done, stations.size)
     val emerald = OrdoSectionColors.Habits
     val emeraldText = Color(0xFF059669)
     val segmentOff = emerald.copy(alpha = 0.22f)
@@ -84,7 +85,7 @@ private fun StationsStrip(stations: List<Boolean>) {
         modifier = Modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
-                contentDescription = "$done de ${stations.size} días"
+                contentDescription = doneDaysLabel
             },
     ) {
         Row(
@@ -141,7 +142,7 @@ private fun StationsStrip(stations: List<Boolean>) {
                 }
             }
             Text(
-                text = "$done/${stations.size} días",
+                text = doneDaysLabel,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = emeraldText,
@@ -319,8 +320,7 @@ fun HabitSheet(
                                         )
                                     },
                                 )
-                            }
-                        }
+                            }                        }
                     }
 
                     HorizontalDivider(
@@ -401,9 +401,12 @@ fun HabitSheet(
                             )
                             FilledTonalIconButton(
                                 onClick = {
-                                    val next = (currentCount + 1).coerceAtMost(99)
+                                    // Backend (and parseHabitCount) accept 1..10;
+                                    // letting the stepper run to 99 bricked Save.
+                                    val next = (currentCount + 1).coerceAtMost(10)
                                     onEdit { it.copy(count = next.toString()) }
                                 },
+                                enabled = currentCount < 10,
                                 modifier = Modifier.size(32.dp),
                             ) {
                                 Icon(

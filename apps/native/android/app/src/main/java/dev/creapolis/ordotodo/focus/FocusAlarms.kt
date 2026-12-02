@@ -205,8 +205,17 @@ class FocusActionReceiver : BroadcastReceiver() {
 
 class FocusBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            FocusService.sync(context)
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        goAsync {
+            // Only reach for the Foreground Service when a session was actually
+            // live before the reboot: starting a specialUse FGS from
+            // BOOT_COMPLETED is restricted on Android 15+ and otherwise flashes
+            // a notification after every restart.
+            val store = FocusStore.from(context.applicationContext)
+            val session = store.load()
+            if (session != null) {
+                FocusService.sync(context)
+            }
         }
     }
 }

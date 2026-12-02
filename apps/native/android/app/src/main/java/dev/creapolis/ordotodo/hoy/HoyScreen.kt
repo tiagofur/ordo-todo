@@ -233,6 +233,24 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
     val ritualLoading by viewModel.ritualLoading.collectAsState()
     val focusCompletedText = stringResource(R.string.timer_completed)
     val focusStoppedText = stringResource(R.string.timer_stopped)
+    val focusSwitchedText = stringResource(R.string.timer_switch_task)
+    val overdueTriagedText = stringResource(R.string.overdue_triaged)
+    val overdueAllTriagedText = stringResource(R.string.overdue_all_triaged)
+    val replanAppliedText = stringResource(R.string.replan_applied)
+    val ritualMorningDoneText = stringResource(R.string.ritual_morning_completed)
+    val ritualEveningDoneText = stringResource(R.string.ritual_evening_completed)
+
+    // Ask once on entry: users who never start a Focus session would never
+    // see task or habit reminder notifications (Android 13+ runtime gate).
+    LaunchedEffect(Unit) {
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     LaunchedEffect(showSheet) {
         if (showSheet) viewModel.ensureProjects()
@@ -256,6 +274,7 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
                 when (snack.message) {
                     R.string.timer_completed -> focusCompletedText
                     R.string.timer_stopped -> focusStoppedText
+                    R.string.timer_switch_task -> focusSwitchedText
                     else -> errorText
                 }
             snackbar.showSnackbar(message = text)
@@ -278,6 +297,11 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
                     R.string.habits_created -> habitCreatedText
                     R.string.habits_updated -> habitUpdatedText
                     R.string.habits_deleted -> habitDeletedText
+                    R.string.overdue_triaged -> overdueTriagedText
+                    R.string.overdue_all_triaged -> overdueAllTriagedText
+                    R.string.replan_applied -> replanAppliedText
+                    R.string.ritual_morning_completed -> ritualMorningDoneText
+                    R.string.ritual_evening_completed -> ritualEveningDoneText
                     R.string.auth_error_network -> errorText
                     else -> doneText
                 }
@@ -402,7 +426,7 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
                                 onResume = focusViewModel::resume,
                                 onSkip = focusViewModel::skip,
                                 onSwitchTask = { showSwitchTaskSheet = true },
-                                onStop = { focusViewModel.stop(completed = false) },
+                                onStop = focusViewModel::stopFromUi,
                             )
                         }
                     }

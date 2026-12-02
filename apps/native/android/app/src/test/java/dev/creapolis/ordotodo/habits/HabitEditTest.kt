@@ -1,6 +1,7 @@
 package dev.creapolis.ordotodo.habits
 
 import dev.creapolis.ordotodo.data.HabitToday
+import kotlinx.serialization.json.JsonNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,6 +52,21 @@ class HabitEditTest {
         assertTrue(patch.isEmpty())
         val renamed = buildHabitPatch(habit(), "Agua 2", "MORNING", "", "")
         assertEquals("Agua 2", renamed!!["name"].toString().trim('"'))
+    }
+
+    /** Regression: clearing the reminder time used to be silently skipped. */
+    @Test
+    fun patchClearsTimeWithExplicitNull() {
+        val withTime = habit().copy(preferredTime = "07:30")
+        val patch = buildHabitPatch(withTime, "Agua", "MORNING", "", "")!!
+        assertEquals(JsonNull, patch["preferredTime"])
+    }
+
+    /** Regression: "Anytime" used to send nothing, so the moment never changed. */
+    @Test
+    fun patchSendsAnytimeMoment() {
+        val patch = buildHabitPatch(habit(), "Agua", "ANYTIME", "", "")!!
+        assertEquals("ANYTIME", patch["timeOfDay"]!!.toString().trim('"'))
     }
 
     @Test

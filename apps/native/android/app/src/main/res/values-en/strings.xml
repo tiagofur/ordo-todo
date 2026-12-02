@@ -135,6 +135,8 @@
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
+    <!-- args: %1$d = done (Int), %2$d = total (Int) -->
+    <string name="habits_strip_days">%1$d/%2$d days</string>
     <string name="habits_title">Today\'s habits</string>
     <string name="habits_empty">No habits for today.</string>
     <string name="habits_done">Habit completed</string>
@@ -264,6 +266,9 @@
     <string name="overdue_no_date">No date</string>
     <string name="overdue_triaged">Task rescheduled</string>
     <string name="overdue_all_triaged">Tasks moved to tomorrow</string>
+    <!-- args: %1$d = count (Int) -->
+    <string name="overdue_show_all">Show all (%1$d)</string>
+    <string name="overdue_show_less">Show less</string>
     <string name="replan_title">Proposed plan</string>
     <string name="replan_subtitle">Automatic adjustment to balance your day</string>
     <string name="replan_apply">Apply plan</string>

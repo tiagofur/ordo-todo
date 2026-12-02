@@ -65,7 +65,7 @@ class FocusNotifications(private val context: Context) {
         val elapsed = formatElapsed(elapsedMs(state, nowEpoch))
         val builder =
             NotificationCompat.Builder(context, ONGOING_CHANNEL)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -119,7 +119,7 @@ class FocusNotifications(private val context: Context) {
     fun buildSyncNotification(): Notification {
         ensureChannels()
         return NotificationCompat.Builder(context, ONGOING_CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(context.getString(R.string.timer_channel_ongoing))
             .setOngoing(true)
@@ -132,7 +132,7 @@ class FocusNotifications(private val context: Context) {
         ensureChannels()
         val notification =
             NotificationCompat.Builder(context, ALERTS_CHANNEL)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(context.getString(R.string.timer_completed))
                 .setContentText(title)
                 .setAutoCancel(true)
