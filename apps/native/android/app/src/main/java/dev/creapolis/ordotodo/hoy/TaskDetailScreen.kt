@@ -450,12 +450,22 @@ private fun DetailForm(
             )
         }
 
-        // Comments: read + write since B2 (`POST /comments`)
+        // Comments: read + write since B2 (`POST /comments`). Offline local
+        // captures have no server id yet — show the honest hint instead of
+        // swallowing the typed text (reviewer P2).
         SectionCard(title = stringResource(R.string.detail_group_comments)) {
-            CommentInput(
-                sending = commentSending,
-                onSend = onAddComment,
-            )
+            if (state.taskId.startsWith("local-")) {
+                Text(
+                    text = stringResource(R.string.detail_comment_offline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                CommentInput(
+                    sending = commentSending,
+                    onSend = onAddComment,
+                )
+            }
             if (state.comments.isEmpty()) {
                 Text(
                     text = stringResource(R.string.detail_comments_empty),
@@ -905,9 +915,29 @@ private fun TagsSection(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 for (tag in tags) {
+                    val tagColor = tag.color?.takeIf { it.isNotBlank() }?.let { hex ->
+                        try {
+                            Color(android.graphics.Color.parseColor(hex))
+                        } catch (_: IllegalArgumentException) {
+                            null
+                        }
+                    }
                     InputChip(
                         selected = false,
                         onClick = {},
+                        leadingIcon =
+                            if (tagColor != null) {
+                                {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(tagColor),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         label = { Text(tag.name) },
                         trailingIcon = {
                             IconButton(

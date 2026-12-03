@@ -52,7 +52,8 @@
 ### Bugs reales cazados por el smoke E2E (backend dev + cuenta probe)
 1. **CRASH al iniciar sesión:** el auto-sync registraba `NetworkCallback` sin `ACCESS_NETWORK_STATE` en el manifest → `SecurityException` en cada login firmado. Fix: permiso añadido.
 2. **El foco NUNCA pudo arrancar en las nativas:** `POST /timers/start` rechaza `durationMinutes` ("property should not exist") → 400 siempre. Mismo "no server contract" que iOS dejó diferido en ODD 052. Fix: `StartTimerDto.durationMinutes?` (1..600) + pass-through al use case (`TimeSession.duration` ya era opcional en DB); test de backend; Android mapea `duration`→`durationMinutes` del payload activo (`@SerialName`).
-3. Regresión del revisor en B1 corregida en el mismo PR: flip de capturas offline vía outbox en Tareas.
+
+**Ronda de revisión #614 (3 P2 + 6 P3 corregidos en el mismo PR):** comentarios bloqueados con hint honesto en capturas locales; snackbars de Hoy/Foco movidos al shell (funcionan desde cualquier pestaña); layout expandido reserva hueco sobre el mini-player; FAB sin doble offset; diálogo de stop solo cuando NO acredita; título "Foco libre" en sesiones sin tarea; estado focus-screen sobrevive rotación (rememberSaveable); color de etiqueta ahora se pinta en los chips del detalle.
 
 **Verificación B2:** 242 tests Android (0 fallos) + 26 tests backend timers (incluye pass-through de duración) · `assembleRelease` (R8) y `assembleDebug` verdes · smoke E2E en emulador contra backend dev: login → permiso → captura → foco libre (deep link) → sesión viva → mini-player en 2 tabs → pantalla completa → stop con 200.
 

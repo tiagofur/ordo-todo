@@ -33,6 +33,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -309,8 +313,14 @@ private fun OrdoNav(
     val enhancing by hoy.enhancing.collectAsStateWithLifecycle()
     val enhanced by hoy.enhanced.collectAsStateWithLifecycle()
     val captureRequest by hoy.captureRequest.collectAsStateWithLifecycle()
-    var showFocusScreen by remember { mutableStateOf(false) }
-    var showSwitchTaskSheet by remember { mutableStateOf(false) }
+    // Saveable: rotation must not close the full-screen focus surface (the
+    // session keeps running; the UI should stay with it).
+    var showFocusScreen by rememberSaveable { mutableStateOf(false) }
+    var showSwitchTaskSheet by rememberSaveable { mutableStateOf(false) }
+    // Shell-level feedback (reviewer P2): stop/skip/switch and comment
+    // failures happen from any tab now; collecting only on Hoy left them
+    // silent (or stale) everywhere else.
+    val shellSnackbar = remember { SnackbarHostState() }
     val launchIntent by launchIntents.collectAsStateWithLifecycle()
     LaunchedEffect(launchIntent) {
         val incoming = launchIntent ?: return@LaunchedEffect
@@ -367,6 +377,86 @@ private fun OrdoNav(
         }
     }
 
+    // Moved from HoyScreen: these events fire from every tab now.
+    val undoLabel = stringResource(R.string.actions_undo)
+    val doneText = stringResource(R.string.today_marked_done)
+    val pendingText = stringResource(R.string.today_marked_pending)
+    val createdText = stringResource(R.string.today_task_created)
+    val deletedText = stringResource(R.string.today_task_deleted)
+    val restoredText = stringResource(R.string.today_task_restored)
+    val rescheduledTomorrowText = stringResource(R.string.today_rescheduled_tomorrow)
+    val savedOfflineText = stringResource(R.string.today_saved_offline)
+    val pendingSyncText = stringResource(R.string.today_pending_sync)
+    val updatedText = stringResource(R.string.detail_updated)
+    val errorText = stringResource(R.string.auth_error_network)
+    val habitDoneText = stringResource(R.string.habits_done)
+    val habitUndoneText = stringResource(R.string.habits_undone)
+    val habitCreatedText = stringResource(R.string.habits_created)
+    val habitUpdatedText = stringResource(R.string.habits_updated)
+    val habitDeletedText = stringResource(R.string.habits_deleted)
+    val focusCompletedText = stringResource(R.string.timer_completed)
+    val focusStoppedText = stringResource(R.string.timer_stopped)
+    val focusSwitchedText = stringResource(R.string.timer_switch_task)
+    val overdueTriagedText = stringResource(R.string.overdue_triaged)
+    val overdueAllTriagedText = stringResource(R.string.overdue_all_triaged)
+    val replanAppliedText = stringResource(R.string.replan_applied)
+    val ritualMorningDoneText = stringResource(R.string.ritual_morning_completed)
+    val ritualEveningDoneText = stringResource(R.string.ritual_evening_completed)
+    LaunchedEffect(focus) {
+        focus.events.collect { snack ->
+            val text =
+                when (snack.message) {
+                    R.string.timer_completed -> focusCompletedText
+                    R.string.timer_stopped -> focusStoppedText
+                    R.string.timer_switch_task -> focusSwitchedText
+                    else -> errorText
+                }
+            shellSnackbar.showSnackbar(message = text)
+        }
+    }
+    LaunchedEffect(hoy) {
+        hoy.events.collect { snack ->
+            val text =
+                when (snack.message) {
+                    R.string.today_marked_pending -> pendingText
+                    R.string.today_task_created -> createdText
+                    R.string.today_task_deleted -> deletedText
+                    R.string.today_task_restored -> restoredText
+                    R.string.today_rescheduled_tomorrow -> rescheduledTomorrowText
+                    R.string.today_saved_offline -> savedOfflineText
+                    R.string.today_pending_sync -> pendingSyncText
+                    R.string.detail_updated -> updatedText
+                    R.string.habits_done -> habitDoneText
+                    R.string.habits_undone -> habitUndoneText
+                    R.string.habits_created -> habitCreatedText
+                    R.string.habits_updated -> habitUpdatedText
+                    R.string.habits_deleted -> habitDeletedText
+                    R.string.overdue_triaged -> overdueTriagedText
+                    R.string.overdue_all_triaged -> overdueAllTriagedText
+                    R.string.replan_applied -> replanAppliedText
+                    R.string.ritual_morning_completed -> ritualMorningDoneText
+                    R.string.ritual_evening_completed -> ritualEveningDoneText
+                    R.string.auth_error_network -> errorText
+                    else -> doneText
+                }
+            val hasUndo = snack.undoTaskId != null || snack.undoDeleteTaskId != null || snack.undoReschedule != null
+            val result =
+                shellSnackbar.showSnackbar(
+                    message = text,
+                    actionLabel = if (hasUndo) undoLabel else null,
+                )
+            if (result == SnackbarResult.ActionPerformed) {
+                if (snack.undoDeleteTaskId != null) {
+                    hoy.restoreTask(snack.undoDeleteTaskId)
+                } else if (snack.undoReschedule != null) {
+                    hoy.undoReschedule(snack.undoReschedule.first, snack.undoReschedule.second)
+                } else if (snack.undoTaskId != null) {
+                    hoy.toggle(snack.undoTaskId)
+                }
+            }
+        }
+    }
+
     val labels =
         listOf(
             stringResource(R.string.tabs_today),
@@ -408,16 +498,36 @@ private fun OrdoNav(
                     }
                 }
                 Box(Modifier.weight(1f)) {
-                    OrdoContent(tab, hoy, focus, taskList, session, settings, timers, Modifier.fillMaxSize())
+                    // Reserve room above the floating mini-player so the last
+                    // list rows scroll clear on tablets (reviewer P2).
+                    OrdoContent(
+                        tab,
+                        hoy,
+                        focus,
+                        taskList,
+                        session,
+                        settings,
+                        timers,
+                        Modifier
+                            .fillMaxSize()
+                            .padding(bottom = if (focusState != null) 96.dp else 0.dp),
+                    )
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth(),
-                    ) { miniPlayer() }
+                    ) {
+                        miniPlayer()
+                        SnackbarHost(
+                            shellSnackbar,
+                            modifier = Modifier.padding(bottom = 96.dp),
+                        )
+                    }
                 }
             }
         } else {
             Scaffold(
+                snackbarHost = { SnackbarHost(shellSnackbar) },
                 bottomBar = {
                     Column {
                         miniPlayer()

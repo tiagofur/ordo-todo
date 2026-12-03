@@ -265,7 +265,16 @@ fun FocusScreen(
                         }
                     }
                 }
-                IconButton(onClick = { showStopDialog = true }) {
+                IconButton(onClick = {
+                    // Same rule as skip: a credited session stops without the
+                    // scary dialog (the dialog would lie half the time —
+                    // reviewer P3).
+                    if (PomodoroCycle.isCredited(elapsed, state.plannedDurationMs)) {
+                        onStop()
+                    } else {
+                        showStopDialog = true
+                    }
+                }) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.timer_stop),

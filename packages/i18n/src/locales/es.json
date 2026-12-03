@@ -3593,7 +3593,8 @@
       "editOnWeb": "Editar en la web",
       "commentHint": "Escribe un comentario…",
       "commentSend": "Enviar",
-      "top3Cd": "Top 3 de hoy"
+      "top3Cd": "Top 3 de hoy",
+      "commentOffline": "Los comentarios llegan cuando la tarea se sincronice."
     },
     "timer": {
       "title": "Foco",

@@ -347,11 +347,11 @@ class HoyViewModel(
 
     /**
      * Express capture (F1c + `#project` in F1d): parse locally, resolve the
-     * hint against the project list, POST once, re-pull the day.
-     * Offline creates are NOT queued (documented F1c limit): the sheet stays
-     * open on network failure so nothing is silently lost.
+     * hint against the project list, POST once, re-pull the day and close
+     * the shell capture sheet. Offline creates queue into the outbox and the
+     * sheet closes too — the row shows up with a pending tag.
      *
-     * @return true when the POST was attempted (parsed title non-blank).
+     * @return true when the POST/queue path was attempted (title non-blank).
      */
     fun createTask(raw: String): Boolean {
         val parsed = parseCapture(raw)

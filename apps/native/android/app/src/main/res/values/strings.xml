@@ -93,6 +93,7 @@
     <string name="detail_comment_hint">Escribe un comentario…</string>
     <string name="detail_comment_send">Enviar</string>
     <string name="detail_top3_cd">Top 3 de hoy</string>
+    <string name="detail_comment_offline">Los comentarios llegan cuando la tarea se sincronice.</string>
     <string name="timer_title">Foco</string>
     <string name="timer_duration_label">Duración</string>
     <!-- args: %1$d = minutes (Int) -->

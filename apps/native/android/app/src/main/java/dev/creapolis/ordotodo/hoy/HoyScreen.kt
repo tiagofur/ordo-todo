@@ -51,11 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -178,18 +175,6 @@ internal fun resolveHabitStations(habit: HabitToday, today: LocalDate = LocalDat
 @Composable
 fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
     val state by viewModel.state.collectAsState()
-    val snackbar = remember { SnackbarHostState() }
-    val undoLabel = stringResource(R.string.actions_undo)
-    val doneText = stringResource(R.string.today_marked_done)
-    val pendingText = stringResource(R.string.today_marked_pending)
-    val createdText = stringResource(R.string.today_task_created)
-    val deletedText = stringResource(R.string.today_task_deleted)
-    val restoredText = stringResource(R.string.today_task_restored)
-    val rescheduledTomorrowText = stringResource(R.string.today_rescheduled_tomorrow)
-    val savedOfflineText = stringResource(R.string.today_saved_offline)
-    val pendingSyncText = stringResource(R.string.today_pending_sync)
-    val updatedText = stringResource(R.string.detail_updated)
-    val errorText = stringResource(R.string.auth_error_network)
     val addLabel = stringResource(R.string.actions_add_task)
     // Capture moved to the shell so + works from any tab; this screen only
     // hosts the focus start sheet (task rows and empty state both land here).
@@ -204,11 +189,6 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
     val focusState by focusViewModel.focus.collectAsState()
     val focusStarting by focusViewModel.starting.collectAsState()
     val focusConfig by focusViewModel.config.collectAsState()
-    val habitDoneText = stringResource(R.string.habits_done)
-    val habitUndoneText = stringResource(R.string.habits_undone)
-    val habitCreatedText = stringResource(R.string.habits_created)
-    val habitUpdatedText = stringResource(R.string.habits_updated)
-    val habitDeletedText = stringResource(R.string.habits_deleted)
     val habitsState by viewModel.habitsState.collectAsState()
     val refreshing by viewModel.refreshing.collectAsState()
     val replanOpen by viewModel.replanOpen.collectAsState()
@@ -220,14 +200,6 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
     val eveningRitualView by viewModel.eveningRitualView.collectAsState()
     val ritualSheetOpen by viewModel.ritualSheetOpen.collectAsState()
     val ritualLoading by viewModel.ritualLoading.collectAsState()
-    val focusCompletedText = stringResource(R.string.timer_completed)
-    val focusStoppedText = stringResource(R.string.timer_stopped)
-    val focusSwitchedText = stringResource(R.string.timer_switch_task)
-    val overdueTriagedText = stringResource(R.string.overdue_triaged)
-    val overdueAllTriagedText = stringResource(R.string.overdue_all_triaged)
-    val replanAppliedText = stringResource(R.string.replan_applied)
-    val ritualMorningDoneText = stringResource(R.string.ritual_morning_completed)
-    val ritualEveningDoneText = stringResource(R.string.ritual_evening_completed)
     val freeFocusLabel = stringResource(R.string.timer_free_focus)
     val top3Ids =
         remember(morningRitualView) {
@@ -252,63 +224,6 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
             viewModel.consumeFocusRequest()
         }
     }
-    LaunchedEffect(focusViewModel) {
-        focusViewModel.events.collect { snack ->
-            val text =
-                when (snack.message) {
-                    R.string.timer_completed -> focusCompletedText
-                    R.string.timer_stopped -> focusStoppedText
-                    R.string.timer_switch_task -> focusSwitchedText
-                    else -> errorText
-                }
-            snackbar.showSnackbar(message = text)
-        }
-    }
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { snack ->
-            val text =
-                when (snack.message) {
-                    R.string.today_marked_pending -> pendingText
-                    R.string.today_task_created -> createdText
-                    R.string.today_task_deleted -> deletedText
-                    R.string.today_task_restored -> restoredText
-                    R.string.today_rescheduled_tomorrow -> rescheduledTomorrowText
-                    R.string.today_saved_offline -> savedOfflineText
-                    R.string.today_pending_sync -> pendingSyncText
-                    R.string.detail_updated -> updatedText
-                    R.string.habits_done -> habitDoneText
-                    R.string.habits_undone -> habitUndoneText
-                    R.string.habits_created -> habitCreatedText
-                    R.string.habits_updated -> habitUpdatedText
-                    R.string.habits_deleted -> habitDeletedText
-                    R.string.overdue_triaged -> overdueTriagedText
-                    R.string.overdue_all_triaged -> overdueAllTriagedText
-                    R.string.replan_applied -> replanAppliedText
-                    R.string.ritual_morning_completed -> ritualMorningDoneText
-                    R.string.ritual_evening_completed -> ritualEveningDoneText
-                    R.string.auth_error_network -> errorText
-                    else -> doneText
-                }
-            if (snack.message == R.string.detail_updated || snack.message == R.string.today_task_deleted) {
-                viewModel.closeDetail()
-            }
-            val hasUndo = snack.undoTaskId != null || snack.undoDeleteTaskId != null || snack.undoReschedule != null
-            val result =
-                snackbar.showSnackbar(
-                    message = text,
-                    actionLabel = if (hasUndo) undoLabel else null,
-                )
-            if (result == SnackbarResult.ActionPerformed) {
-                if (snack.undoDeleteTaskId != null) {
-                    viewModel.restoreTask(snack.undoDeleteTaskId)
-                } else if (snack.undoReschedule != null) {
-                    viewModel.undoReschedule(snack.undoReschedule.first, snack.undoReschedule.second)
-                } else if (snack.undoTaskId != null) {
-                    viewModel.toggle(snack.undoTaskId)
-                }
-            }
-        }
-    }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val systemLocale = LocalContext.current.resources.configuration.locales.get(0)
@@ -319,7 +234,6 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             MediumTopAppBar(
                 title = {
@@ -348,9 +262,10 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
             // Visible even while a focus session runs: it just rises above the
             // shell mini-player instead of disappearing (capture is daily).
             if (state is HoyUiState.Content && detail == null) {
+                // The compact shell's bottomBar already carries the mini-player,
+                // so the nested Scaffold floats the FAB above it by itself.
                 FloatingActionButton(
                     onClick = { viewModel.requestCapture("") },
-                    modifier = Modifier.padding(bottom = if (focusState != null) 84.dp else 0.dp),
                 ) {
                     Icon(Icons.Default.Add, contentDescription = addLabel)
                 }
@@ -411,7 +326,9 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
                     ) {
                         notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
-                    focusViewModel.start(sheet.first, sheet.second, plannedMs, mode)
+                    // Blank title = free focus: give it its honest label so the
+                    // player never renders an empty headline.
+                    focusViewModel.start(sheet.first, sheet.second.ifBlank { freeFocusLabel }, plannedMs, mode)
                     focusSheet = null
                 },
                 onDismiss = { if (!focusStarting) focusSheet = null },
