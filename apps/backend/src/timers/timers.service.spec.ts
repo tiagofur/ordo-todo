@@ -106,7 +106,12 @@ describe('TimersService', () => {
 
       const result = await service.start(startTimerDto as any, userId);
 
-      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'WORK', undefined);
+      expect(executeSpy).toHaveBeenCalledWith(
+        userId,
+        'task-123',
+        'WORK',
+        undefined,
+      );
       expect(result).toEqual(mockSession.props);
     });
 
@@ -132,7 +137,12 @@ describe('TimersService', () => {
 
       const result = await service.start(startTimerDto as any, userId);
 
-      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'POMODORO', undefined);
+      expect(executeSpy).toHaveBeenCalledWith(
+        userId,
+        'task-123',
+        'POMODORO',
+        undefined,
+      );
       expect(result).toEqual(mockSession.props);
     });
 
@@ -181,7 +191,12 @@ describe('TimersService', () => {
 
       const result = await service.start(startTimerDto, userId);
 
-      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'WORK', undefined);
+      expect(executeSpy).toHaveBeenCalledWith(
+        userId,
+        'task-123',
+        'WORK',
+        undefined,
+      );
     });
 
     it('records work metrics for the auto-stopped previous session (B8)', async () => {
