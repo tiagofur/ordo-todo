@@ -35,6 +35,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -68,7 +69,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,9 +99,7 @@ import dev.creapolis.ordotodo.R
 import dev.creapolis.ordotodo.data.HabitToday
 import dev.creapolis.ordotodo.data.NativeProject
 import dev.creapolis.ordotodo.data.TodayTask
-import dev.creapolis.ordotodo.focus.FocusMiniPlayer
 import dev.creapolis.ordotodo.focus.FocusStartSheet
-import dev.creapolis.ordotodo.focus.FocusSwitchTaskSheet
 import dev.creapolis.ordotodo.focus.FocusViewModel
 import dev.creapolis.ordotodo.habits.last7Stations
 import dev.creapolis.ordotodo.ritual.EveningRitualSheet
@@ -193,28 +191,19 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
     val updatedText = stringResource(R.string.detail_updated)
     val errorText = stringResource(R.string.auth_error_network)
     val addLabel = stringResource(R.string.actions_add_task)
-    // Saveable: rotation must neither reopen a phantom sheet (the request flow
-    // is one-shot and already consumed) nor drop an open one with typed text.
-    var showSheet by rememberSaveable { mutableStateOf(false) }
-    var capturePrefill by rememberSaveable { mutableStateOf("") }
-    val creating by viewModel.creating.collectAsState()
-    val enhancing by viewModel.enhancing.collectAsState()
-    val enhanced by viewModel.enhanced.collectAsState()
-    val projects by viewModel.projects.collectAsState()
-    val detail by viewModel.detail.collectAsState()
-    val captureRequest by viewModel.captureRequest.collectAsState()
-    val focusRequest by viewModel.focusRequest.collectAsState()
-    val focusState by focusViewModel.focus.collectAsState()
-    val focusTick by focusViewModel.tick.collectAsState()
-    val focusStarting by focusViewModel.starting.collectAsState()
-    val focusConfig by focusViewModel.config.collectAsState()
-    val todayStats by focusViewModel.todayStats.collectAsState()
-    var focusSheet by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var showSwitchTaskSheet by remember { mutableStateOf(false) }
+    // Capture moved to the shell so + works from any tab; this screen only
+    // hosts the focus start sheet (task rows and empty state both land here).
+    var focusSheet by remember { mutableStateOf<Pair<String?, String>?>(null) }
     val ctx = LocalContext.current
     val notifPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         }
+    val projects by viewModel.projects.collectAsState()
+    val detail by viewModel.detail.collectAsState()
+    val focusRequest by viewModel.focusRequest.collectAsState()
+    val focusState by focusViewModel.focus.collectAsState()
+    val focusStarting by focusViewModel.starting.collectAsState()
+    val focusConfig by focusViewModel.config.collectAsState()
     val habitDoneText = stringResource(R.string.habits_done)
     val habitUndoneText = stringResource(R.string.habits_undone)
     val habitCreatedText = stringResource(R.string.habits_created)
@@ -239,6 +228,11 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
     val replanAppliedText = stringResource(R.string.replan_applied)
     val ritualMorningDoneText = stringResource(R.string.ritual_morning_completed)
     val ritualEveningDoneText = stringResource(R.string.ritual_evening_completed)
+    val freeFocusLabel = stringResource(R.string.timer_free_focus)
+    val top3Ids =
+        remember(morningRitualView) {
+            morningRitualView?.ritual?.morningTop3.orEmpty().toSet()
+        }
 
     // Ask once on entry: users who never start a Focus session would never
     // see task or habit reminder notifications (Android 13+ runtime gate).
@@ -252,16 +246,6 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
         }
     }
 
-    LaunchedEffect(showSheet) {
-        if (showSheet) viewModel.ensureProjects()
-    }
-    LaunchedEffect(captureRequest) {
-        captureRequest?.let { request ->
-            capturePrefill = request.prefill
-            showSheet = true
-            viewModel.consumeCaptureRequest()
-        }
-    }
     LaunchedEffect(focusRequest) {
         focusRequest?.let { req ->
             focusSheet = req
@@ -305,11 +289,6 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
                     R.string.auth_error_network -> errorText
                     else -> doneText
                 }
-            if (snack.message == R.string.today_task_created ||
-                snack.message == R.string.today_saved_offline
-            ) {
-                showSheet = false
-            }
             if (snack.message == R.string.detail_updated || snack.message == R.string.today_task_deleted) {
                 viewModel.closeDetail()
             }
@@ -366,9 +345,12 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
             )
         },
         floatingActionButton = {
-            if (state is HoyUiState.Content && detail == null && focusState == null) {
+            // Visible even while a focus session runs: it just rises above the
+            // shell mini-player instead of disappearing (capture is daily).
+            if (state is HoyUiState.Content && detail == null) {
                 FloatingActionButton(
-                    onClick = { showSheet = true },
+                    onClick = { viewModel.requestCapture("") },
+                    modifier = Modifier.padding(bottom = if (focusState != null) 84.dp else 0.dp),
                 ) {
                     Icon(Icons.Default.Add, contentDescription = addLabel)
                 }
@@ -390,8 +372,8 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
                             habits = habitsState.habits,
                             habitsOffline = habitsState.isOffline,
                             projects = projects,
-                            focusBarVisible = focusState != null,
-                            onAddClick = { showSheet = true },
+                            top3Ids = top3Ids,
+                            onFreeFocus = viewModel::requestFreeFocus,
                             onToggle = viewModel::toggle,
                             onOpen = viewModel::openDetail,
                             onRescheduleTomorrow = viewModel::rescheduleTaskToTomorrow,
@@ -409,27 +391,6 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
                             onSkipRitual = viewModel::skipCurrentRitual,
                         )
                     }
-
-                    // Bottom-anchored FocusMiniPlayer right above the NavigationBar (.mini in lista-del-dia.html)
-                    val running = focusState
-                    if (running != null) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth(),
-                        ) {
-                            FocusMiniPlayer(
-                                state = running,
-                                nowEpoch = focusTick,
-                                todayStats = todayStats,
-                                onPause = focusViewModel::pause,
-                                onResume = focusViewModel::resume,
-                                onSkip = focusViewModel::skip,
-                                onSwitchTask = { showSwitchTaskSheet = true },
-                                onStop = focusViewModel::stopFromUi,
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -437,7 +398,7 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
         val sheet = focusSheet
         if (sheet != null) {
             FocusStartSheet(
-                taskTitle = sheet.second,
+                taskTitle = sheet.second.ifBlank { freeFocusLabel },
                 starting = focusStarting,
                 canExact = focusViewModel.canScheduleExact(),
                 config = focusConfig,
@@ -454,39 +415,6 @@ fun HoyScreen(viewModel: HoyViewModel, focusViewModel: FocusViewModel) {
                     focusSheet = null
                 },
                 onDismiss = { if (!focusStarting) focusSheet = null },
-            )
-        }
-        if (showSwitchTaskSheet && state is HoyUiState.Content) {
-            val pendingTasks =
-                (state as HoyUiState.Content).sections
-                    .flatMap { it.tasks }
-                    .filter { !it.isDone }
-                    .map { dev.creapolis.ordotodo.focus.FocusTaskItem(it.id, it.title) }
-            FocusSwitchTaskSheet(
-                tasks = pendingTasks,
-                onSelectTask = { taskId, taskTitle ->
-                    focusViewModel.switchTask(taskId, taskTitle)
-                    showSwitchTaskSheet = false
-                },
-                onDismiss = { showSwitchTaskSheet = false },
-            )
-        }
-        if (showSheet) {
-            CaptureSheet(
-                creating = creating,
-                projects = projects,
-                initialText = capturePrefill,
-                enhancing = enhancing,
-                enhanced = enhanced,
-                onEnhance = viewModel::enhanceCapture,
-                onConsumeEnhanced = viewModel::consumeEnhanced,
-                onSave = { viewModel.createTask(it) },
-                onDismiss = {
-                    if (!creating) {
-                        showSheet = false
-                        capturePrefill = ""
-                    }
-                },
             )
         }
         if (replanOpen) {
@@ -554,8 +482,8 @@ private fun DayList(
     habits: List<HabitToday>,
     habitsOffline: Boolean,
     projects: List<NativeProject> = emptyList(),
-    focusBarVisible: Boolean = false,
-    onAddClick: () -> Unit = {},
+    top3Ids: Set<String> = emptySet(),
+    onFreeFocus: () -> Unit = {},
     onToggle: (String) -> Unit,
     onOpen: (TodayTask) -> Unit,
     onRescheduleTomorrow: (TodayTask) -> Unit = {},
@@ -580,7 +508,9 @@ private fun DayList(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = if (focusBarVisible) 96.dp else 88.dp),
+        // The shell mini-player lives in the bottom bar now, so the system
+        // inner padding already clears it; no extra focus reserve.
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
     ) {
         // Only show ritual banner when an active morning/evening ritual awaits action
         if (activeRitualPhase != RitualPhase.NONE) {
@@ -660,6 +590,10 @@ private fun DayList(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.height(12.dp))
+                        TextButton(onClick = onFreeFocus) {
+                            Text(stringResource(R.string.timer_free_focus))
+                        }
                     }
                 }
             }
@@ -694,6 +628,7 @@ private fun DayList(
                                 onDelete = onDelete,
                                 projects = projects,
                                 grouped = true,
+                                isTop3 = task.id in top3Ids,
                             )
                             hasEmittedRow = true
                         }
@@ -968,6 +903,7 @@ internal fun TaskRow(
     onDelete: (String) -> Unit = {},
     projects: List<NativeProject> = emptyList(),
     grouped: Boolean = false,
+    isTop3: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
@@ -977,6 +913,7 @@ internal fun TaskRow(
     val tomorrowLabel = stringResource(R.string.actions_move_to_tomorrow)
     val moreOptionsLabel = stringResource(R.string.actions_more_options)
     val deleteLabel = stringResource(R.string.actions_delete)
+    val top3Label = stringResource(R.string.detail_top3_cd)
 
     var showMenu by remember { mutableStateOf(false) }
     var showPriorityDialog by remember { mutableStateOf(false) }
@@ -1140,6 +1077,16 @@ internal fun TaskRow(
                                     ),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
+                                if (isTop3) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Star,
+                                            contentDescription = top3Label,
+                                            tint = Color(0xFFF59E0B),
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = task.title,
                                     fontSize = 15.sp,

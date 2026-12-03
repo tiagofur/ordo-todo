@@ -87,6 +87,12 @@
     <string name="detail_pick_date">Elegir fecha</string>
     <string name="detail_pick_time">Elegir hora</string>
     <string name="detail_clear_time">Quitar hora</string>
+    <string name="detail_recurrence_custom">Personalizada</string>
+    <string name="detail_recurrence_custom_hint">Regla avanzada: se muestra solo lectura para no borrarla.</string>
+    <string name="detail_edit_on_web">Editar en la web</string>
+    <string name="detail_comment_hint">Escribe un comentario…</string>
+    <string name="detail_comment_send">Enviar</string>
+    <string name="detail_top3_cd">Top 3 de hoy</string>
     <string name="timer_title">Foco</string>
     <string name="timer_duration_label">Duración</string>
     <!-- args: %1$d = minutes (Int) -->
@@ -119,6 +125,8 @@
         <item quantity="one">%1$d min de foco</item>
         <item quantity="other">%1$d min de foco</item>
     </plurals>
+    <string name="timer_free_focus">Foco libre</string>
+    <string name="timer_paused">En pausa</string>
     <string name="actions_add_task">Añadir tarea</string>
     <string name="actions_complete">Completar</string>
     <string name="actions_undo">Deshacer</string>
@@ -176,6 +184,7 @@
     <string name="auth_continue_google">Continuar con Google</string>
     <string name="auth_continue_github">Continuar con GitHub</string>
     <string name="auth_error_oauth">No se pudo iniciar sesión con el proveedor. Inténtalo de nuevo.</string>
+    <string name="auth_forgot_link">¿Olvidaste tu contraseña?</string>
     <string name="tasks_title">Tareas</string>
     <string name="tasks_search_hint">Buscar en tareas</string>
     <string name="tasks_upcoming">Próximas</string>
@@ -233,6 +242,10 @@
     <string name="settings_lead_at_time">A la hora</string>
     <string name="settings_lead10">10 min antes</string>
     <string name="settings_lead30">30 min antes</string>
+    <string name="settings_exact_alarms">Alarmas exactas</string>
+    <string name="settings_exact_on">Concedidas: los recordatorios llegan a la hora exacta.</string>
+    <string name="settings_exact_off">Sin conceder: pueden llegar unos minutos tarde.</string>
+    <string name="settings_exact_grant">Conceder</string>
     <string name="tile_capture">Captura rápida</string>
     <string name="shortcuts_new">Nueva tarea</string>
     <string name="shortcuts_today">Hoy</string>
@@ -302,4 +315,6 @@
         <item quantity="other">Racha: %1$d días</item>
     </plurals>
     <string name="ritual_streak_start">Comienza tu racha hoy</string>
+    <!-- args: %1$d = minutes (Int) -->
+    <string name="focus_minutes_today">%1$d min de foco</string>
 </resources>

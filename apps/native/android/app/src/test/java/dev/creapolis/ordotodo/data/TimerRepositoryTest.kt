@@ -20,13 +20,14 @@ class TimerRepositoryTest {
                 "totalPauseTime": 30,
                 "isPaused": false,
                 "type": "WORK",
-                "durationMinutes": 25
+                "duration": 25
             }
         """.trimIndent()
         val payload = json.decodeFromString<TimerSessionPayload>(raw)
         assertEquals("sess-123", payload.id)
         assertEquals("task-abc", payload.taskId)
         assertEquals("WORK", payload.type)
+        // Backend serializes TimeSession.props as `duration` (planned minutes).
         assertEquals(25, payload.durationMinutes)
     }
 

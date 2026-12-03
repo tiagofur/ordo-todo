@@ -8,7 +8,12 @@ export class StartTimerUseCase {
         private taskRepository: TaskRepository
     ) { }
 
-    async execute(userId: string, taskId?: string, type: SessionType = "WORK"): Promise<TimeSession> {
+    async execute(
+        userId: string,
+        taskId?: string,
+        type: SessionType = "WORK",
+        durationMinutes?: number
+    ): Promise<TimeSession> {
         // Check if there is already an active session
         const activeSession = await this.timerRepository.findActiveSession(userId);
         if (activeSession) {
@@ -22,6 +27,10 @@ export class StartTimerUseCase {
             taskId,
             startedAt: new Date(),
             type,
+            // Client-suggested planned length (mobile presets); absent means
+            // the server-owned Pomodoro preferences rule. stop() recalculates
+            // duration from wall time, so this is the planned value only.
+            ...(durationMinutes ? { duration: durationMinutes } : {}),
         });
 
         const createdSession = await this.timerRepository.create(session);

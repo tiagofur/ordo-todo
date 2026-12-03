@@ -66,6 +66,14 @@ data class TaskEditState(
 }
 
 /**
+ * Rules the simplified mobile editor cannot represent honestly (interval
+ * > 1, day-of-month). The detail screen renders them read-only with a web
+ * link instead of pretending they are "None" (B2, mirrors iOS ODD 053).
+ */
+fun isAdvancedRecurrence(recurrence: RecurrenceConfig?): Boolean =
+    recurrence != null && (recurrence.interval > 1 || recurrence.dayOfMonth != null)
+
+/**
  * Project hint (`#tag`) to id, mirroring the web quick-add: exact slug
  * first, then name-contains, case-insensitive. No match (or no hint)
  * means express — never a fallback project (ODD 021).

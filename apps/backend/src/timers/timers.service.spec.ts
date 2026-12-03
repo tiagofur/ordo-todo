@@ -106,7 +106,7 @@ describe('TimersService', () => {
 
       const result = await service.start(startTimerDto as any, userId);
 
-      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'WORK');
+      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'WORK', undefined);
       expect(result).toEqual(mockSession.props);
     });
 
@@ -132,7 +132,31 @@ describe('TimersService', () => {
 
       const result = await service.start(startTimerDto as any, userId);
 
-      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'POMODORO');
+      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'POMODORO', undefined);
+      expect(result).toEqual(mockSession.props);
+    });
+
+    it('should pass the client-suggested duration through (mobile presets)', async () => {
+      const userId = 'user-123';
+      const mockSession = {
+        props: {
+          id: 'session-123',
+          userId,
+          type: 'WORK',
+          duration: 15,
+          startedAt: new Date(),
+        },
+      };
+
+      const executeSpy = jest.spyOn(StartTimerUseCase.prototype, 'execute');
+      executeSpy.mockResolvedValue(mockSession as any);
+
+      const result = await service.start(
+        { taskId: 'task-123', type: 'WORK', durationMinutes: 15 } as any,
+        userId,
+      );
+
+      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'WORK', 15);
       expect(result).toEqual(mockSession.props);
     });
 
@@ -157,7 +181,7 @@ describe('TimersService', () => {
 
       const result = await service.start(startTimerDto, userId);
 
-      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'WORK');
+      expect(executeSpy).toHaveBeenCalledWith(userId, 'task-123', 'WORK', undefined);
     });
 
     it('records work metrics for the auto-stopped previous session (B8)', async () => {

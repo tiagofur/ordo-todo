@@ -1,6 +1,9 @@
 package dev.creapolis.ordotodo
 
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkRequest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,8 +15,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -31,12 +36,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -60,8 +68,12 @@ import dev.creapolis.ordotodo.data.HabitsRepository
 import dev.creapolis.ordotodo.data.TasksRepository
 import dev.creapolis.ordotodo.data.TimerRepository
 import dev.creapolis.ordotodo.focus.FocusAlarms
+import dev.creapolis.ordotodo.focus.FocusMiniPlayer
 import dev.creapolis.ordotodo.focus.FocusNotifications
+import dev.creapolis.ordotodo.focus.FocusScreen
 import dev.creapolis.ordotodo.focus.FocusStore
+import dev.creapolis.ordotodo.focus.FocusSwitchTaskSheet
+import dev.creapolis.ordotodo.focus.FocusTaskItem
 import dev.creapolis.ordotodo.focus.FocusViewModel
 import dev.creapolis.ordotodo.R
 import dev.creapolis.ordotodo.habits.HabitSheet
@@ -69,6 +81,7 @@ import dev.creapolis.ordotodo.capture.OrdoDeepLink
 import dev.creapolis.ordotodo.capture.extractSharedText
 import dev.creapolis.ordotodo.capture.parseOrdoDeepLink
 import dev.creapolis.ordotodo.habits.HabitsScreen
+import dev.creapolis.ordotodo.hoy.CaptureSheet
 import dev.creapolis.ordotodo.hoy.HoyScreen
 import dev.creapolis.ordotodo.hoy.HoyUiState
 import dev.creapolis.ordotodo.hoy.HoyViewModel
@@ -82,8 +95,11 @@ import dev.creapolis.ordotodo.settings.SettingsScreen
 import dev.creapolis.ordotodo.tasks.TasksScreen
 import dev.creapolis.ordotodo.tasks.TasksViewModel
 import dev.creapolis.ordotodo.ui.theme.OrdoTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -190,6 +206,30 @@ private fun OrdoRoot(
         val taskList: TasksViewModel =
             viewModel(factory = factory { TasksViewModel(tasks, session, day) { hoy.refresh() } })
         SideEffect { hoy.onQueueChanged = taskList::reloadQuietly }
+        // Connectivity back → sync at once: the outbox used to wait for the
+        // next manual pull even after the network returned.
+        val syncScope = rememberCoroutineScope()
+        DisposableEffect(session, hoy) {
+            val cm = appContext.getSystemService(ConnectivityManager::class.java)
+            if (cm == null) return@DisposableEffect onDispose { }
+            var pending: Job? = null
+            val callback =
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        pending?.cancel()
+                        pending =
+                            syncScope.launch {
+                                delay(500) // coalesce the wifi+cell pair of callbacks
+                                hoy.pullToRefresh()
+                            }
+                    }
+                }
+            cm.registerNetworkCallback(NetworkRequest.Builder().build(), callback)
+            onDispose {
+                pending?.cancel()
+                runCatching { cm.unregisterNetworkCallback(callback) }
+            }
+        }
         OrdoNav(hoy = hoy, focus = focus, taskList = taskList, session = session, launchIntents = launchIntents, settings = settings, timers = timers, day = day)
     } else {
         val login: AuthViewModel = viewModel(factory = factory { AuthViewModel(auth) })
@@ -259,9 +299,18 @@ private fun OrdoNav(
     }
     val detail by hoy.detail.collectAsStateWithLifecycle()
     val habitEdit by hoy.habitEdit.collectAsStateWithLifecycle()
+    val commentSending by hoy.commentSending.collectAsStateWithLifecycle()
     val projects by hoy.projects.collectAsStateWithLifecycle()
     val availableTags by hoy.availableTags.collectAsStateWithLifecycle()
     val focusState by focus.focus.collectAsStateWithLifecycle()
+    val focusTick by focus.tick.collectAsStateWithLifecycle()
+    val todayStats by focus.todayStats.collectAsStateWithLifecycle()
+    val creating by hoy.creating.collectAsStateWithLifecycle()
+    val enhancing by hoy.enhancing.collectAsStateWithLifecycle()
+    val enhanced by hoy.enhanced.collectAsStateWithLifecycle()
+    val captureRequest by hoy.captureRequest.collectAsStateWithLifecycle()
+    var showFocusScreen by remember { mutableStateOf(false) }
+    var showSwitchTaskSheet by remember { mutableStateOf(false) }
     val launchIntent by launchIntents.collectAsStateWithLifecycle()
     LaunchedEffect(launchIntent) {
         val incoming = launchIntent ?: return@LaunchedEffect
@@ -289,7 +338,16 @@ private fun OrdoNav(
                         tab = OrdoTab.HOY
                         hoy.requestCapture("")
                     }
-                    OrdoDeepLink.Today, OrdoDeepLink.Focus -> tab = OrdoTab.HOY
+                    OrdoDeepLink.Today -> tab = OrdoTab.HOY
+                    // `ordo://foco`: the focus surface with a live session,
+                    // otherwise the free-focus sheet on Hoy.
+                    OrdoDeepLink.Focus ->
+                        if (focusState != null) {
+                            showFocusScreen = true
+                        } else {
+                            tab = OrdoTab.HOY
+                            hoy.requestFreeFocus()
+                        }
                     OrdoDeepLink.Tasks -> tab = OrdoTab.TAREAS
                     OrdoDeepLink.Habits -> tab = OrdoTab.HABITOS
                     else -> Unit
@@ -317,6 +375,24 @@ private fun OrdoNav(
             stringResource(R.string.tabs_settings),
         )
     val tabs = OrdoTab.entries
+    // Live on the shell, not on Hoy: the mini-player follows the user across
+    // all four tabs and tapping it opens the full focus screen.
+    val miniPlayer: @Composable () -> Unit = {
+        val running = focusState
+        if (running != null) {
+            FocusMiniPlayer(
+                state = running,
+                nowEpoch = focusTick,
+                todayStats = todayStats,
+                onPause = focus::pause,
+                onResume = focus::resume,
+                onSkip = focus::skip,
+                onSwitchTask = { showSwitchTaskSheet = true },
+                onStop = focus::stopFromUi,
+                onClick = { showFocusScreen = true },
+            )
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val expanded = maxWidth >= 600.dp
         if (expanded) {
@@ -331,19 +407,29 @@ private fun OrdoNav(
                         )
                     }
                 }
-                OrdoContent(tab, hoy, focus, taskList, session, settings, timers, Modifier.weight(1f))
+                Box(Modifier.weight(1f)) {
+                    OrdoContent(tab, hoy, focus, taskList, session, settings, timers, Modifier.fillMaxSize())
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(),
+                    ) { miniPlayer() }
+                }
             }
         } else {
             Scaffold(
                 bottomBar = {
-                    NavigationBar {
-                        tabs.forEachIndexed { index, entry ->
-                            NavigationBarItem(
-                                selected = tab == entry,
-                                onClick = { tab = entry },
-                                icon = { NavIcon(entry) },
-                                label = { Text(labels[index]) },
-                            )
+                    Column {
+                        miniPlayer()
+                        NavigationBar {
+                            tabs.forEachIndexed { index, entry ->
+                                NavigationBarItem(
+                                    selected = tab == entry,
+                                    onClick = { tab = entry },
+                                    icon = { NavIcon(entry) },
+                                    label = { Text(labels[index]) },
+                                )
+                            }
                         }
                     }
                 },
@@ -379,6 +465,8 @@ private fun OrdoNav(
                     hoy.deleteTaskWithUndo(open.taskId)
                     hoy.closeDetail()
                 },
+                onAddComment = hoy::addComment,
+                commentSending = commentSending,
                 decomposing = decomposing,
                 suggestions = suggestions,
                 onSuggestSubtasks = hoy::suggestSubtasks,
@@ -394,6 +482,50 @@ private fun OrdoNav(
                 onSave = hoy::saveHabitEdit,
                 onDelete = hoy::deleteHabit,
                 onDismiss = hoy::closeHabitEdit,
+            )
+        }
+        // Capture lives on the shell so the + button works from any tab (B2).
+        val capture = captureRequest
+        if (capture != null) {
+            CaptureSheet(
+                creating = creating,
+                projects = projects,
+                initialText = capture.prefill,
+                enhancing = enhancing,
+                enhanced = enhanced,
+                onEnhance = hoy::enhanceCapture,
+                onConsumeEnhanced = hoy::consumeEnhanced,
+                onSave = hoy::createTask,
+                onDismiss = hoy::consumeCaptureRequest,
+            )
+        }
+        val running = focusState
+        if (showFocusScreen && running != null) {
+            FocusScreen(
+                state = running,
+                nowEpoch = focusTick,
+                todayStats = todayStats,
+                onPause = focus::pause,
+                onResume = focus::resume,
+                onSkip = focus::skip,
+                onStop = focus::stopFromUi,
+                onSwitchTask = { showSwitchTaskSheet = true },
+                onClose = { showFocusScreen = false },
+            )
+        }
+        if (showSwitchTaskSheet && dayState is HoyUiState.Content) {
+            val pendingTasks =
+                (dayState as HoyUiState.Content).sections
+                    .flatMap { it.tasks }
+                    .filter { !it.isDone }
+                    .map { FocusTaskItem(it.id, it.title) }
+            FocusSwitchTaskSheet(
+                tasks = pendingTasks,
+                onSelectTask = { taskId, taskTitle ->
+                    focus.switchTask(taskId, taskTitle)
+                    showSwitchTaskSheet = false
+                },
+                onDismiss = { showSwitchTaskSheet = false },
             )
         }
     }

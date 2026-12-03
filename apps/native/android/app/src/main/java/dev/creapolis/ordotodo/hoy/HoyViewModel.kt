@@ -149,8 +149,8 @@ class HoyViewModel(
     private val _captureRequest = MutableStateFlow<CaptureRequest?>(null)
     val captureRequest: StateFlow<CaptureRequest?> = _captureRequest
 
-    private val _focusRequest = MutableStateFlow<Pair<String, String>?>(null)
-    val focusRequest: StateFlow<Pair<String, String>?> = _focusRequest.asStateFlow()
+    private val _focusRequest = MutableStateFlow<Pair<String?, String>?>(null)
+    val focusRequest: StateFlow<Pair<String?, String>?> = _focusRequest.asStateFlow()
 
     private val _replanOpen = MutableStateFlow(false)
     val replanOpen: StateFlow<Boolean> = _replanOpen.asStateFlow()
@@ -201,13 +201,19 @@ class HoyViewModel(
         }
     }
 
-    /** Opens capture from outside the app (tile, shortcut, share) (F4a). */
+    /** Opens capture from outside the app (tile, shortcut, share, FAB) (F4a). */
     fun requestCapture(prefill: String) {
         _captureRequest.value = CaptureRequest(prefill)
+        ensureProjects()
     }
 
     fun consumeCaptureRequest() {
         _captureRequest.value = null
+    }
+
+    /** Free focus (B2): starts the sheet with no linked task. */
+    fun requestFreeFocus() {
+        _focusRequest.value = null to ""
     }
 
     /** AI-refined capture text, one-shot for the sheet (S16). */
@@ -241,7 +247,7 @@ class HoyViewModel(
         _enhanced.value = null
     }
 
-    fun requestFocusSheet(taskId: String, title: String) {
+    fun requestFocusSheet(taskId: String?, title: String) {
         _focusRequest.value = taskId to title
     }
 
@@ -363,6 +369,8 @@ class HoyViewModel(
                     projectId,
                 )
                 _events.send(Snack(R.string.today_task_created))
+                _captureRequest.value = null
+                onQueueChanged()
                 pullDay(hasCache = true)
             } catch (_: UnauthorizedException) {
                 session.clear()
@@ -388,6 +396,7 @@ class HoyViewModel(
                 show(day.loadDay() ?: TodayResponse(), isOffline = true)
                 onQueueChanged()
                 _events.send(Snack(R.string.today_saved_offline))
+                _captureRequest.value = null
             } catch (_: ApiException) {
                 _events.send(Snack(R.string.auth_error_network))
             } finally {
@@ -596,7 +605,7 @@ class HoyViewModel(
         }
     }
 
-    fun createAndAssignTag(name: String) {
+    fun createAndAssignTag(name: String, color: String = "#6B7280") {
         val current = _detail.value ?: return
         if (name.isBlank()) return
         val workspaceId = current.tags.firstOrNull()?.workspaceId
@@ -605,11 +614,44 @@ class HoyViewModel(
         if (workspaceId == null) return
         viewModelScope.launch {
             try {
-                val created = tasks.createTag(name = name.trim(), workspaceId = workspaceId)
+                val created = tasks.createTag(name = name.trim(), color = color, workspaceId = workspaceId)
                 assignTag(created)
                 _availableTags.value = _availableTags.value + created
             } catch (_: Exception) {
                 _events.send(Snack(R.string.auth_error_network))
+            }
+        }
+    }
+
+    /** Sending flag for the detail comment box (B2). */
+    private val _commentSending = MutableStateFlow(false)
+    val commentSending: StateFlow<Boolean> = _commentSending.asStateFlow()
+
+    /**
+     * Posts a comment from the detail screen (`POST /comments`). Offline
+     * local captures have no server id yet, so they stay comment-less until
+     * they sync.
+     */
+    fun addComment(content: String) {
+        val current = _detail.value ?: return
+        val text = content.trim()
+        if (text.isEmpty() || _commentSending.value) return
+        if (current.taskId.startsWith("local-")) return
+        viewModelScope.launch {
+            _commentSending.value = true
+            try {
+                val created = tasks.addComment(current.taskId, text)
+                if (created != null) {
+                    _detail.value = _detail.value?.copy(
+                        comments = (_detail.value?.comments ?: emptyList()) + created,
+                    )
+                } else {
+                    _events.send(Snack(R.string.auth_error_network))
+                }
+            } catch (_: Exception) {
+                _events.send(Snack(R.string.auth_error_network))
+            } finally {
+                _commentSending.value = false
             }
         }
     }

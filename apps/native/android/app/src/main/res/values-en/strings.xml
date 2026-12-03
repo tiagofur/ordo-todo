@@ -87,6 +87,12 @@
     <string name="detail_pick_date">Pick date</string>
     <string name="detail_pick_time">Pick time</string>
     <string name="detail_clear_time">Clear time</string>
+    <string name="detail_recurrence_custom">Custom</string>
+    <string name="detail_recurrence_custom_hint">Advanced rule: shown read-only so it is not wiped.</string>
+    <string name="detail_edit_on_web">Edit on the web</string>
+    <string name="detail_comment_hint">Write a comment…</string>
+    <string name="detail_comment_send">Send</string>
+    <string name="detail_top3_cd">Today\'s Top 3</string>
     <string name="timer_title">Focus</string>
     <string name="timer_duration_label">Duration</string>
     <!-- args: %1$d = minutes (Int) -->
@@ -119,6 +125,8 @@
         <item quantity="one">%1$d min focus</item>
         <item quantity="other">%1$d min focus</item>
     </plurals>
+    <string name="timer_free_focus">Free focus</string>
+    <string name="timer_paused">Paused</string>
     <string name="actions_add_task">Add task</string>
     <string name="actions_complete">Complete</string>
     <string name="actions_undo">Undo</string>
@@ -176,6 +184,7 @@
     <string name="auth_continue_google">Continue with Google</string>
     <string name="auth_continue_github">Continue with GitHub</string>
     <string name="auth_error_oauth">Sign-in with provider failed. Please try again.</string>
+    <string name="auth_forgot_link">Forgot your password?</string>
     <string name="tasks_title">Tasks</string>
     <string name="tasks_search_hint">Search tasks</string>
     <string name="tasks_upcoming">Upcoming</string>
@@ -233,6 +242,10 @@
     <string name="settings_lead_at_time">At time</string>
     <string name="settings_lead10">10 min before</string>
     <string name="settings_lead30">30 min before</string>
+    <string name="settings_exact_alarms">Exact alarms</string>
+    <string name="settings_exact_on">Granted: reminders arrive exactly on time.</string>
+    <string name="settings_exact_off">Not granted: they may arrive a few minutes late.</string>
+    <string name="settings_exact_grant">Grant</string>
     <string name="tile_capture">Quick capture</string>
     <string name="shortcuts_new">New task</string>
     <string name="shortcuts_today">Today</string>
@@ -302,4 +315,6 @@
         <item quantity="other">Streak: %1$d days</item>
     </plurals>
     <string name="ritual_streak_start">Start your streak today</string>
+    <!-- args: %1$d = minutes (Int) -->
+    <string name="focus_minutes_today">%1$d min of focus</string>
 </resources>

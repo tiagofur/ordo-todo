@@ -770,7 +770,15 @@
       "anytime": "Anytime"
     },
     "daysOfWeek": {
-      "short": ["S", "M", "T", "W", "T", "F", "S"],
+      "short": [
+        "S",
+        "M",
+        "T",
+        "W",
+        "T",
+        "F",
+        "S"
+      ],
       "long": [
         "Sunday",
         "Monday",
@@ -3579,7 +3587,13 @@
       "shortcutNoDate": "No date",
       "pickDate": "Pick date",
       "pickTime": "Pick time",
-      "clearTime": "Clear time"
+      "clearTime": "Clear time",
+      "recurrenceCustom": "Custom",
+      "recurrenceCustomHint": "Advanced rule: shown read-only so it is not wiped.",
+      "editOnWeb": "Edit on the web",
+      "commentHint": "Write a comment…",
+      "commentSend": "Send",
+      "top3Cd": "Today's Top 3"
     },
     "timer": {
       "title": "Focus",
@@ -3604,7 +3618,9 @@
       "switchTask": "Switch task",
       "statsTitle": "Today's focus summary",
       "statsPomodoros": "{count, plural, one {# pomodoro} other {# pomodoros}}",
-      "statsMinutes": "{count, plural, one {# min focus} other {# min focus}}"
+      "statsMinutes": "{count, plural, one {# min focus} other {# min focus}}",
+      "freeFocus": "Free focus",
+      "paused": "Paused"
     },
     "actions": {
       "addTask": "Add task",
@@ -3662,7 +3678,8 @@
       "orContinueWith": "Or continue with",
       "continueGoogle": "Continue with Google",
       "continueGithub": "Continue with GitHub",
-      "errorOauth": "Sign-in with provider failed. Please try again."
+      "errorOauth": "Sign-in with provider failed. Please try again.",
+      "forgotLink": "Forgot your password?"
     },
     "tasks": {
       "title": "Tasks",
@@ -3721,7 +3738,11 @@
       "reminderLead": "Notify before time",
       "leadAtTime": "At time",
       "lead10": "10 min before",
-      "lead30": "30 min before"
+      "lead30": "30 min before",
+      "exactAlarms": "Exact alarms",
+      "exactOn": "Granted: reminders arrive exactly on time.",
+      "exactOff": "Not granted: they may arrive a few minutes late.",
+      "exactGrant": "Grant"
     },
     "tile": {
       "capture": "Quick capture"
@@ -3793,6 +3814,9 @@
       "eveningCompleted": "Day closed! Rest well.",
       "streak": "Streak: {count, number} {count, plural, one {day} other {days}}",
       "streakStart": "Start your streak today"
+    },
+    "focus": {
+      "minutesToday": "{minutes, number} min of focus"
     }
   }
 }

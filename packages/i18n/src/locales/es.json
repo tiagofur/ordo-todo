@@ -770,7 +770,15 @@
       "anytime": "Cualquier momento"
     },
     "daysOfWeek": {
-      "short": ["D", "L", "M", "X", "J", "V", "S"],
+      "short": [
+        "D",
+        "L",
+        "M",
+        "X",
+        "J",
+        "V",
+        "S"
+      ],
       "long": [
         "Domingo",
         "Lunes",
@@ -3579,7 +3587,13 @@
       "shortcutNoDate": "Sin fecha",
       "pickDate": "Elegir fecha",
       "pickTime": "Elegir hora",
-      "clearTime": "Quitar hora"
+      "clearTime": "Quitar hora",
+      "recurrenceCustom": "Personalizada",
+      "recurrenceCustomHint": "Regla avanzada: se muestra solo lectura para no borrarla.",
+      "editOnWeb": "Editar en la web",
+      "commentHint": "Escribe un comentario…",
+      "commentSend": "Enviar",
+      "top3Cd": "Top 3 de hoy"
     },
     "timer": {
       "title": "Foco",
@@ -3604,7 +3618,9 @@
       "switchTask": "Cambiar tarea",
       "statsTitle": "Resumen de foco de hoy",
       "statsPomodoros": "{count, plural, one {# pomodoro} other {# pomodoros}}",
-      "statsMinutes": "{count, plural, one {# min de foco} other {# min de foco}}"
+      "statsMinutes": "{count, plural, one {# min de foco} other {# min de foco}}",
+      "freeFocus": "Foco libre",
+      "paused": "En pausa"
     },
     "actions": {
       "addTask": "Añadir tarea",
@@ -3662,7 +3678,8 @@
       "orContinueWith": "O continúa con",
       "continueGoogle": "Continuar con Google",
       "continueGithub": "Continuar con GitHub",
-      "errorOauth": "No se pudo iniciar sesión con el proveedor. Inténtalo de nuevo."
+      "errorOauth": "No se pudo iniciar sesión con el proveedor. Inténtalo de nuevo.",
+      "forgotLink": "¿Olvidaste tu contraseña?"
     },
     "tasks": {
       "title": "Tareas",
@@ -3721,7 +3738,11 @@
       "reminderLead": "Avisar antes de la hora",
       "leadAtTime": "A la hora",
       "lead10": "10 min antes",
-      "lead30": "30 min antes"
+      "lead30": "30 min antes",
+      "exactAlarms": "Alarmas exactas",
+      "exactOn": "Concedidas: los recordatorios llegan a la hora exacta.",
+      "exactOff": "Sin conceder: pueden llegar unos minutos tarde.",
+      "exactGrant": "Conceder"
     },
     "tile": {
       "capture": "Captura rápida"
@@ -3793,6 +3814,9 @@
       "eveningCompleted": "¡Día cerrado! Buen descanso.",
       "streak": "Racha: {count, number} {count, plural, one {día} other {días}}",
       "streakStart": "Comienza tu racha hoy"
+    },
+    "focus": {
+      "minutesToday": "{minutes, number} min de foco"
     }
   }
 }

@@ -41,14 +41,24 @@ fun parseTaskComments(raw: String): List<TaskComment> =
             kotlinx.serialization.builtins.ListSerializer(CommentPayload.serializer()),
             array,
         ).filter { it.id.isNotEmpty() && it.content.isNotEmpty() }
-            .map {
-                TaskComment(
-                    id = it.id,
-                    content = it.content,
-                    author = it.author.name?.takeIf { name -> name.isNotBlank() } ?: it.author.email,
-                    date = it.createdAt.take(10),
-                )
-            }
+            .map(::toComment)
     } catch (_: Exception) {
         emptyList()
     }
+
+/** Parses one created comment (`POST /comments`); null when unexpected. */
+fun parseCreatedComment(raw: String): TaskComment? =
+    try {
+        val payload = commentsJson.decodeFromString(CommentPayload.serializer(), raw)
+        if (payload.id.isNotEmpty() && payload.content.isNotEmpty()) toComment(payload) else null
+    } catch (_: Exception) {
+        null
+    }
+
+private fun toComment(payload: CommentPayload): TaskComment =
+    TaskComment(
+        id = payload.id,
+        content = payload.content,
+        author = payload.author.name?.takeIf { name -> name.isNotBlank() } ?: payload.author.email,
+        date = payload.createdAt.take(10),
+    )

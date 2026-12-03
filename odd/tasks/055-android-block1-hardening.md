@@ -36,12 +36,25 @@
 
 ---
 
-## B2 — Completar el ciclo diario (propuesta, siguiente PR)
-- [ ] **Foco de verdad:** entrada de Foco libre (sin tarea), pantalla completa de foco, mini-player visible en las 4 pestañas, resumen del día.
-- [ ] **Captura:** botón `+` en Tareas (host de captura a nivel shell), FAB de Hoy visible durante foco.
-- [ ] **Login:** "Olvidé mi contraseña" en AuthScreen (hoy sólo existe dentro de Ajustes).
-- [ ] **Detalle:** escribir comentarios, color de etiqueta nueva (hoy gris fijo), protección de recurrencia avanzada estilo iOS (sólo lectura + "editar en la web").
-- [ ] **Offline/alarmas:** auto-sync al recuperar red (listener o WorkManager ligero), petición de alarma exacta guiada.
+## B2 — Completar el ciclo diario (IMPLEMENTADA, PR en vuelo)
+- [x] **Foco libre:** entrada sin tarea (`requestFreeFocus`) desde el día vacío de Hoy y desde `ordo://foco` (que abre la pantalla completa si hay sesión viva); presets 15/25/50 + sin límite ya existentes.
+- [x] **Pantalla completa de foco** (`focus/FocusScreen.kt`): countdown grande con anillo, modo, pausa/reanudar, skip con regla 80%, stop con confirmación, cambiar tarea y resumen del día (pomodoros + minutos vía `/timers/stats`).
+- [x] **Mini-player global:** vive en el shell (bottomBar encima de la NavigationBar; overlay en layout expandido) — visible en las 4 pestañas; el título abre la pantalla completa.
+- [x] **Captura a nivel shell:** la hoja de captura vive en `OrdoNav`; el VM cierra la hoja al crear (nada de cierres por eventos); botón `+` nuevo en Tareas; FAB de Hoy visible durante foco (se eleva sobre el mini-player).
+- [x] **"Olvidé mi contraseña" en el login** (`AuthScreen` + `AuthSession.sendPasswordReset`): diálogo con email prellenado; verificado E2E (200 + confirmación).
+- [x] **Insignia Top 3:** estrella ámbar en las filas de Hoy para las tareas de `ritual.morningTop3` (CD accesible).
+- [x] **Comentarios escribibles:** caja en el detalle (`POST /comments`); las capturas locales sin id de servidor no comentan aún.
+- [x] **Etiquetas con color:** paleta de 10 presets al crear (antes nacían gris fijo #6B7280).
+- [x] **Recurrencia avanzada protegida:** `interval > 1` o `dayOfMonth` se muestran "Personalizada" (solo lectura) + "Editar en la web" — el dropdown antiguo las pintaba como "Ninguna" y un tap las borraba.
+- [x] **Auto-sync al volver la red:** `NetworkCallback` en el shell → pull-to-refresh con debounce (coalesce wifi+celda).
+- [x] **Fila de alarmas exactas** en Ajustes (estado honesto + botón Conceder en Android 12+).
+
+### Bugs reales cazados por el smoke E2E (backend dev + cuenta probe)
+1. **CRASH al iniciar sesión:** el auto-sync registraba `NetworkCallback` sin `ACCESS_NETWORK_STATE` en el manifest → `SecurityException` en cada login firmado. Fix: permiso añadido.
+2. **El foco NUNCA pudo arrancar en las nativas:** `POST /timers/start` rechaza `durationMinutes` ("property should not exist") → 400 siempre. Mismo "no server contract" que iOS dejó diferido en ODD 052. Fix: `StartTimerDto.durationMinutes?` (1..600) + pass-through al use case (`TimeSession.duration` ya era opcional en DB); test de backend; Android mapea `duration`→`durationMinutes` del payload activo (`@SerialName`).
+3. Regresión del revisor en B1 corregida en el mismo PR: flip de capturas offline vía outbox en Tareas.
+
+**Verificación B2:** 242 tests Android (0 fallos) + 26 tests backend timers (incluye pass-through de duración) · `assembleRelease` (R8) y `assembleDebug` verdes · smoke E2E en emulador contra backend dev: login → permiso → captura → foco libre (deep link) → sesión viva → mini-player en 2 tabs → pantalla completa → stop con 200.
 
 ## B3 — Funciones grandes (decisión del owner)
 - [ ] Gestión de Proyectos + selector de Workspaces.

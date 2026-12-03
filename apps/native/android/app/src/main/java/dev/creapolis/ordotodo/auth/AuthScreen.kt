@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -61,6 +62,7 @@ fun AuthScreen(viewModel: AuthViewModel) {
     val state by viewModel.state.collectAsState()
     val registering = state.mode == AuthMode.REGISTER
     var passwordVisible by remember(registering) { mutableStateOf(false) }
+    var showForgot by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     fun launchOAuth(provider: OAuthProvider) {
@@ -203,6 +205,15 @@ fun AuthScreen(viewModel: AuthViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (!registering) {
+                    TextButton(
+                        onClick = { showForgot = true },
+                        enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.auth_forgot_link))
+                    }
+                }
                 if (state.error != AuthError.NONE) {
                     Text(
                         text =
@@ -285,4 +296,93 @@ fun AuthScreen(viewModel: AuthViewModel) {
             }
         }
     }
+
+    if (showForgot) {
+        ForgotPasswordDialog(
+            initialEmail = state.email,
+            onSend = { email, onResult -> viewModel.sendPasswordReset(email, onResult) },
+            onDismiss = { showForgot = false },
+        )
+    }
+}
+
+/** Password reset from the login screen (`POST /auth/forgot-password`). */
+@Composable
+private fun ForgotPasswordDialog(
+    initialEmail: String,
+    onSend: (email: String, onResult: (Boolean) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var email by remember { mutableStateOf(initialEmail) }
+    var sending by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!sending) onDismiss() },
+        title = { Text(stringResource(R.string.settings_forgot_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (sent) {
+                    Text(stringResource(R.string.settings_forgot_sent))
+                } else {
+                    Text(stringResource(R.string.settings_forgot_hint))
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = {
+                            email = it
+                            failed = false
+                        },
+                        label = { Text(stringResource(R.string.settings_forgot_email)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        enabled = !sending,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (failed) {
+                        Text(
+                            text = stringResource(R.string.settings_forgot_error),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (sent) {
+                Button(onClick = onDismiss) {
+                    Text(stringResource(R.string.actions_cancel))
+                }
+            } else {
+                Button(
+                    onClick = {
+                        sending = true
+                        failed = false
+                        onSend(email) { ok ->
+                            sending = false
+                            if (ok) sent = true else failed = true
+                        }
+                    },
+                    enabled = !sending && "@" in email,
+                ) {
+                    if (sending) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text(stringResource(R.string.settings_forgot_send))
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (!sent) {
+                TextButton(onClick = onDismiss, enabled = !sending) {
+                    Text(stringResource(R.string.actions_cancel))
+                }
+            }
+        },
+    )
 }
