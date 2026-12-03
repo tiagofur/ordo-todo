@@ -1,5 +1,6 @@
 package dev.creapolis.ordotodo.settings
 
+import android.app.AlarmManager
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -478,6 +479,55 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Alarmas exactas (B2): estado honesto + concesión guiada.
+            if (Build.VERSION.SDK_INT >= 31) {
+                val alarms = context.getSystemService(AlarmManager::class.java)
+                val exactGranted = alarms?.canScheduleExactAlarms() == true
+                SectionLabel(stringResource(R.string.settings_exact_alarms))
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.settings_exact_alarms)) },
+                        supportingContent = {
+                            Text(
+                                stringResource(
+                                    if (exactGranted) R.string.settings_exact_on else R.string.settings_exact_off,
+                                ),
+                            )
+                        },
+                        trailingContent = {
+                            if (!exactGranted) {
+                                OutlinedButton(
+                                    onClick = {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                                    data =
+                                                        android.net.Uri.fromParts(
+                                                            "package",
+                                                            context.packageName,
+                                                            null,
+                                                        )
+                                                },
+                                            )
+                                        } catch (_: Exception) {
+                                        }
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.settings_exact_grant))
+                                }
+                            }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
                 }
             }
 

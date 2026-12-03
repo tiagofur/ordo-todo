@@ -104,6 +104,7 @@ export class TimersService {
       userId,
       startTimerDto.taskId,
       startTimerDto.type ?? 'WORK',
+      startTimerDto.durationMinutes,
     );
     if (previousActive) {
       const stopped = previousActive.stop(new Date(), false, true);
@@ -111,9 +112,10 @@ export class TimersService {
     }
     // Best-effort Slack status sync (opt-in per team; never blocks timers).
     if (this.slackFocus) {
-      const endsAt = new Date(Date.now() + 25 * 60 * 1000);
+      const plannedMinutes = startTimerDto.durationMinutes ?? 25;
+      const endsAt = new Date(Date.now() + plannedMinutes * 60 * 1000);
       void this.slackFocus
-        .onFocusStart(userId, endsAt, 25)
+        .onFocusStart(userId, endsAt, plannedMinutes)
         .catch(() => undefined);
     }
     return session.props;

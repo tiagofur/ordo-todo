@@ -50,6 +50,15 @@ class AuthSession(
         session.save(accessToken, refreshToken)
     }
 
+    /**
+     * Password reset email (`POST /auth/forgot-password`). Offered right on
+     * the login screen: it used to live only inside Settings, which requires
+     * being signed in — useless when you cannot sign in.
+     */
+    suspend fun sendPasswordReset(email: String) {
+        call(api.jsonBody("email" to email.trim()), "/auth/forgot-password")
+    }
+
     private suspend fun call(body: String, path: String): String =
         try {
             api.post(path, body)

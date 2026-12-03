@@ -762,7 +762,15 @@
       "anytime": "Qualquer hora"
     },
     "daysOfWeek": {
-      "short": ["D", "S", "T", "Q", "Q", "S", "S"],
+      "short": [
+        "D",
+        "S",
+        "T",
+        "Q",
+        "Q",
+        "S",
+        "S"
+      ],
       "long": [
         "Domingo",
         "Segunda",
@@ -3579,7 +3587,14 @@
       "shortcutNoDate": "Sem data",
       "pickDate": "Escolher data",
       "pickTime": "Escolher hora",
-      "clearTime": "Remover hora"
+      "clearTime": "Remover hora",
+      "recurrenceCustom": "Personalizada",
+      "recurrenceCustomHint": "Regra avançada: exibida somente leitura para não ser apagada.",
+      "editOnWeb": "Editar na web",
+      "commentHint": "Escreva um comentário…",
+      "commentSend": "Enviar",
+      "top3Cd": "Top 3 de hoje",
+      "commentOffline": "Os comentários chegam quando a tarefa sincronizar."
     },
     "timer": {
       "title": "Foco",
@@ -3604,7 +3619,9 @@
       "switchTask": "Trocar tarefa",
       "statsTitle": "Resumo de foco de hoje",
       "statsPomodoros": "{count, plural, one {# pomodoro} other {# pomodoros}}",
-      "statsMinutes": "{count, plural, one {# min de foco} other {# min de foco}}"
+      "statsMinutes": "{count, plural, one {# min de foco} other {# min de foco}}",
+      "freeFocus": "Foco livre",
+      "paused": "Pausado"
     },
     "actions": {
       "addTask": "Adicionar tarefa",
@@ -3662,7 +3679,8 @@
       "orContinueWith": "Ou continue com",
       "continueGoogle": "Continuar com Google",
       "continueGithub": "Continuar com GitHub",
-      "errorOauth": "Não foi possível entrar com o provedor. Tente novamente."
+      "errorOauth": "Não foi possível entrar com o provedor. Tente novamente.",
+      "forgotLink": "Esqueceu a senha?"
     },
     "tasks": {
       "title": "Tarefas",
@@ -3721,7 +3739,11 @@
       "reminderLead": "Avisar antes da hora",
       "leadAtTime": "Na hora",
       "lead10": "10 min antes",
-      "lead30": "30 min antes"
+      "lead30": "30 min antes",
+      "exactAlarms": "Alarmas exatas",
+      "exactOn": "Concedidos: os lembretes chegam exatamente na hora.",
+      "exactOff": "Sem concessão: podem atrasar alguns minutos.",
+      "exactGrant": "Conceder"
     },
     "tile": {
       "capture": "Captura rápida"
@@ -3793,6 +3815,9 @@
       "eveningCompleted": "Dia encerrado! Bom descanso.",
       "streak": "Sequência: {count, number} {count, plural, one {dia} other {dias}}",
       "streakStart": "Comece sua sequência hoje"
+    },
+    "focus": {
+      "minutesToday": "{minutes, number} min de foco"
     }
   }
 }

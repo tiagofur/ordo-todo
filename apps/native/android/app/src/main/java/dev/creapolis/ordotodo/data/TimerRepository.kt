@@ -1,6 +1,7 @@
 package dev.creapolis.ordotodo.data
 
 import dev.creapolis.ordotodo.focus.PomodoroConfig
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -21,6 +22,8 @@ data class TimerSessionPayload(
     val elapsedSeconds: Long = 0,
     val isPaused: Boolean = false,
     val type: String? = null,
+    // Planned minutes; the backend serializes TimeSession.props as `duration`.
+    @SerialName("duration")
     val durationMinutes: Int? = null,
 )
 

@@ -275,4 +275,19 @@ class TaskDetailTest {
     fun subtaskProgressPercentIsEmptyWithoutTotal() {
         assertEquals(0, subtaskProgressPercent(0, 0))
     }
+
+    /** B2: advanced rules go read-only; the simple editor must not rewrite them. */
+    @Test
+    fun advancedRecurrenceIsFlaggedReadOnly() {
+        org.junit.Assert.assertTrue(
+            isAdvancedRecurrence(RecurrenceConfig(pattern = "DAILY", interval = 2)),
+        )
+        org.junit.Assert.assertTrue(
+            isAdvancedRecurrence(RecurrenceConfig(pattern = "MONTHLY", interval = 1, dayOfMonth = 15)),
+        )
+        org.junit.Assert.assertFalse(isAdvancedRecurrence(null))
+        org.junit.Assert.assertFalse(
+            isAdvancedRecurrence(RecurrenceConfig(pattern = "WEEKLY", interval = 1, daysOfWeek = listOf(1, 3))),
+        )
+    }
 }

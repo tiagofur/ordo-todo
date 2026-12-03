@@ -154,6 +154,17 @@ class TasksRepository(
     suspend fun taskComments(id: String): List<TaskComment> =
         parseTaskComments(api.get("/tasks/$id/comments"))
 
+    /** Adds a comment (`POST /comments`, B2); null when the reply is unexpected. */
+    suspend fun addComment(taskId: String, content: String): TaskComment? {
+        val body =
+            buildJsonObject {
+                put("taskId", taskId)
+                put("content", content.trim())
+            }
+        val raw = api.post("/comments", json.encodeToString(JsonObject.serializer(), body))
+        return parseCreatedComment(raw)
+    }
+
     suspend fun taskDetail(id: String): TaskDetailResponse =
         json.decodeFromString(api.get("/tasks/$id"))
 

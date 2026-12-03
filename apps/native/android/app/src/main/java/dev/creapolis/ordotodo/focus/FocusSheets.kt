@@ -218,6 +218,7 @@ fun FocusMiniPlayer(
     onSkip: () -> Unit,
     onSwitchTask: () -> Unit,
     onStop: () -> Unit,
+    onClick: () -> Unit = {},
 ) {
     val elapsed = formatElapsed(elapsedMs(state, nowEpoch))
     val left = remainingMs(state, nowEpoch)
@@ -338,8 +339,13 @@ fun FocusMiniPlayer(
                     }
                 }
 
-                // Title + Subtitle (.mt in lista-del-dia.html)
-                Column(Modifier.weight(1f)) {
+                // Title + Subtitle (.mt in lista-del-dia.html); tapping opens
+                // the full focus screen (B2).
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clickable(onClick = onClick),
+                ) {
                     Text(
                         text = state.taskTitle,
                         style = MaterialTheme.typography.bodyLarge,

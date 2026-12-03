@@ -1,6 +1,10 @@
 package dev.creapolis.ordotodo.hoy
 
 import androidx.activity.compose.BackHandler
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -62,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -73,6 +80,13 @@ import dev.creapolis.ordotodo.data.SubtaskItem
 import dev.creapolis.ordotodo.data.TaskTag
 
 private val PRIORITIES = listOf("LOW", "MEDIUM", "HIGH", "URGENT")
+
+/** Preset palette for new tags (B2); new tags used to be born forever gray. */
+private val TAG_COLORS =
+    listOf(
+        "#EF4444", "#F97316", "#F59E0B", "#10B981", "#06B6D4",
+        "#3B82F6", "#6366F1", "#8B5CF6", "#EC4899", "#6B7280",
+    )
 
 /**
  * Native Material 3 task detail screen (S20/T19).
@@ -96,8 +110,10 @@ fun TaskDetailScreen(
     onDeleteSubtask: (String) -> Unit = {},
     onAssignTag: (TaskTag) -> Unit = {},
     onRemoveTag: (String) -> Unit = {},
-    onCreateTag: (String) -> Unit = {},
+    onCreateTag: (String, String) -> Unit = { _, _ -> },
     onDeleteTask: () -> Unit = {},
+    onAddComment: (String) -> Unit = {},
+    commentSending: Boolean = false,
     decomposing: Boolean = false,
     suggestions: List<String>? = null,
     onSuggestSubtasks: () -> Unit = {},
@@ -267,6 +283,8 @@ fun TaskDetailScreen(
                         onAssignTag = onAssignTag,
                         onRemoveTag = onRemoveTag,
                         onCreateTag = onCreateTag,
+                        onAddComment = onAddComment,
+                        commentSending = commentSending,
                         decomposing = decomposing,
                         suggestions = suggestions,
                         onSuggestSubtasks = onSuggestSubtasks,
@@ -293,7 +311,9 @@ private fun DetailForm(
     onDeleteSubtask: (String) -> Unit,
     onAssignTag: (TaskTag) -> Unit,
     onRemoveTag: (String) -> Unit,
-    onCreateTag: (String) -> Unit,
+    onCreateTag: (String, String) -> Unit,
+    onAddComment: (String) -> Unit,
+    commentSending: Boolean,
     decomposing: Boolean = false,
     suggestions: List<String>? = null,
     onSuggestSubtasks: () -> Unit = {},
@@ -430,8 +450,22 @@ private fun DetailForm(
             )
         }
 
-        // Comments (read-only)
+        // Comments: read + write since B2 (`POST /comments`). Offline local
+        // captures have no server id yet — show the honest hint instead of
+        // swallowing the typed text (reviewer P2).
         SectionCard(title = stringResource(R.string.detail_group_comments)) {
+            if (state.taskId.startsWith("local-")) {
+                Text(
+                    text = stringResource(R.string.detail_comment_offline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                CommentInput(
+                    sending = commentSending,
+                    onSend = onAddComment,
+                )
+            }
             if (state.comments.isEmpty()) {
                 Text(
                     text = stringResource(R.string.detail_comments_empty),
@@ -443,7 +477,11 @@ private fun DetailForm(
                     ListItem(
                         headlineContent = { Text(comment.content) },
                         supportingContent = {
-                            Text("${comment.author} · ${comment.date}")
+                            Text(
+                                listOf(comment.author, comment.date)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · "),
+                            )
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
@@ -469,9 +507,46 @@ private fun DetailForm(
     }
 }
 
+/** One-line comment composer (B2): optimistic clear, failures surface as a snackbar. */
 @Composable
-private fun SectionCard(title: String, content: @Composable () -> Unit) {
-    Card(
+private fun CommentInput(
+    sending: Boolean,
+    onSend: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = { Text(stringResource(R.string.detail_comment_hint)) },
+            singleLine = true,
+            enabled = !sending,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(
+            onClick = {
+                if (text.isNotBlank()) {
+                    onSend(text)
+                    text = ""
+                }
+            },
+            enabled = !sending && text.isNotBlank(),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Send,
+                contentDescription = stringResource(R.string.detail_comment_send),
+                tint = if (text.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, content: @Composable () -> Unit) {    Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -708,6 +783,33 @@ private fun RecurrenceSection(
     recurrence: RecurrenceConfig?,
     onChange: (RecurrenceConfig?) -> Unit,
 ) {
+    val context = LocalContext.current
+    // Advanced rules (interval > 1 / dayOfMonth) are read-only here: the old
+    // dropdown rendered them as "None" and one accidental tap rewrote them.
+    if (isAdvancedRecurrence(recurrence)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.detail_recurrence_custom),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.detail_recurrence_custom_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ordotodo.app")))
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.detail_edit_on_web))
+            }
+        }
+        return
+    }
     var open by remember { mutableStateOf(false) }
     val currentPattern = recurrence?.pattern
     val patternLabels =
@@ -789,7 +891,7 @@ private fun TagsSection(
     availableTags: List<TaskTag>,
     onAssign: (TaskTag) -> Unit,
     onRemove: (String) -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (String, String) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var createDialogOpen by remember { mutableStateOf(false) }
@@ -813,9 +915,29 @@ private fun TagsSection(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 for (tag in tags) {
+                    val tagColor = tag.color?.takeIf { it.isNotBlank() }?.let { hex ->
+                        try {
+                            Color(android.graphics.Color.parseColor(hex))
+                        } catch (_: IllegalArgumentException) {
+                            null
+                        }
+                    }
                     InputChip(
                         selected = false,
                         onClick = {},
+                        leadingIcon =
+                            if (tagColor != null) {
+                                {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(tagColor),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         label = { Text(tag.name) },
                         trailingIcon = {
                             IconButton(
@@ -862,22 +984,57 @@ private fun TagsSection(
         }
     }
     if (createDialogOpen) {
+        var selectedColor by remember { mutableStateOf(TAG_COLORS.first()) }
         AlertDialog(
             onDismissRequest = { createDialogOpen = false },
             title = { Text(stringResource(R.string.detail_tag_create)) },
             text = {
-                OutlinedTextField(
-                    value = newTagName,
-                    onValueChange = { newTagName = it },
-                    label = { Text(stringResource(R.string.detail_tag_name)) },
-                    singleLine = true,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newTagName,
+                        onValueChange = { newTagName = it },
+                        label = { Text(stringResource(R.string.detail_tag_name)) },
+                        singleLine = true,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        for (hex in TAG_COLORS) {
+                            val picked = selectedColor == hex
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        try {
+                                            Color(android.graphics.Color.parseColor(hex))
+                                        } catch (_: IllegalArgumentException) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                    .clip(CircleShape)
+                                    .clickable { selectedColor = hex },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (picked) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         if (newTagName.isNotBlank()) {
-                            onCreate(newTagName.trim())
+                            onCreate(newTagName.trim(), selectedColor)
                             newTagName = ""
                             createDialogOpen = false
                         }

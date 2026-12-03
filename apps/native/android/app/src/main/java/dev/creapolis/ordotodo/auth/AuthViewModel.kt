@@ -66,6 +66,26 @@ class AuthViewModel(private val auth: AuthSession) : ViewModel() {
         _state.value = _state.value.copy(busy = false, error = AuthError.OAUTH)
     }
 
+    /**
+     * Password reset from the login screen. `onResult` reports success so the
+     * dialog can show the "email sent" confirmation; failures keep the dialog
+     * with the network error.
+     */
+    fun sendPasswordReset(email: String, onResult: (Boolean) -> Unit) {
+        if (email.isBlank() || "@" !in email) {
+            onResult(false)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                auth.sendPasswordReset(email)
+                onResult(true)
+            } catch (_: AuthException) {
+                onResult(false)
+            }
+        }
+    }
+
     fun submit() {
         val current = _state.value
         if (current.busy || !valid(current)) {
