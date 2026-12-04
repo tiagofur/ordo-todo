@@ -79,6 +79,9 @@ export class PrismaTaskRepository implements TaskRepository {
         id: (prismaTask as any).project.id,
         name: (prismaTask as any).project.name,
         color: (prismaTask as any).project.color,
+        // B3-1: workspace scoping for the native clients (they filter
+        // tasks by workspace client-side).
+        workspaceId: (prismaTask as any).project.workspaceId ?? null,
       };
     }
 
@@ -253,6 +256,7 @@ export class PrismaTaskRepository implements TaskRepository {
             id: true,
             name: true,
             color: true,
+            workspaceId: true,
           },
         },
         assignee: {
@@ -292,6 +296,7 @@ export class PrismaTaskRepository implements TaskRepository {
             id: true,
             name: true,
             color: true,
+            workspaceId: true,
           },
         },
         assignee: {
@@ -329,6 +334,7 @@ export class PrismaTaskRepository implements TaskRepository {
             id: true,
             name: true,
             color: true,
+            workspaceId: true,
           },
         },
         assignee: {
@@ -387,6 +393,7 @@ export class PrismaTaskRepository implements TaskRepository {
             id: true,
             name: true,
             color: true,
+            workspaceId: true,
           },
         },
         assignee: {
@@ -639,6 +646,7 @@ export class PrismaTaskRepository implements TaskRepository {
             id: true,
             name: true,
             color: true,
+            workspaceId: true,
           },
         },
         assignee: {

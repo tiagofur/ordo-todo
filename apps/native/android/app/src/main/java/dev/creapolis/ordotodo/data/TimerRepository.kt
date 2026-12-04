@@ -7,6 +7,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Wire mirror of the web timer client (timer endpoints).
@@ -105,8 +108,16 @@ class TimerRepository(
 
     suspend fun stats(date: String): TimerStatsResponse {
         // The endpoint only accepts startDate/endDate (the documented `date`
-        // query does not exist in the DTO → 400); a single day = both equal.
-        val text = api.get("/timers/stats?startDate=$date&endDate=$date")
+        // query does not exist in the DTO → 400). The backend compares raw
+        // instants (gte start, lte end), so send the LOCAL day boundaries —
+        // a bare YYYY-MM-DD pair collapses to one UTC-midnight instant and
+        // matches nothing.
+        val zone = ZoneId.systemDefault()
+        val day = LocalDate.parse(date)
+        val formatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
+        val start = day.atStartOfDay(zone).format(formatter)
+        val end = day.plusDays(1).atStartOfDay(zone).format(formatter)
+        val text = api.get("/timers/stats?startDate=$start&endDate=$end")
         if (text.isBlank()) return TimerStatsResponse()
         return json.decodeFromString(text)
     }

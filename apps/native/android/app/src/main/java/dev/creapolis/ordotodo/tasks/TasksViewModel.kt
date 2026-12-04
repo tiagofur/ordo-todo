@@ -259,12 +259,15 @@ class TasksViewModel(
     }
 
     private suspend fun loadWorkspaces() {
-        _workspaces.value =
+        // A failed fetch keeps the current list AND re-arms the one-shot
+        // default pick for the next pull (reviewer P3).
+        val fetched =
             try {
                 workspacesRepo.all().filterNot(WorkspaceInfo::isArchived)
             } catch (_: Exception) {
-                _workspaces.value
-            }
+                null
+            } ?: return
+        _workspaces.value = fetched
         if (!activeWorkspaceLoaded) {
             activeWorkspaceLoaded = true
             val saved = settings?.activeWorkspaceId?.first()
@@ -367,6 +370,10 @@ class TasksViewModel(
                         else R.string.projects_restored_done,
                     ),
                 )
+                // Archiving the selected project must not leave a ghost filter.
+                if (updated.archived && _projectFilter.value == id) {
+                    _projectFilter.value = null
+                }
                 refreshProjects()
             } catch (_: UnauthorizedException) {
                 session?.clear()
@@ -393,15 +400,31 @@ class TasksViewModel(
     private fun visible(): List<TodayTask> {
         val project = _projectFilter.value
         val workspace = _activeWorkspaceId.value
+        // Workspace of a task: from the embedded project, falling back to the
+        // projects list (cached days predate the embedded workspaceId).
+        fun workspaceOf(task: TodayTask): String? =
+            task.project?.workspaceId
+                ?: _projects.value.firstOrNull { it.id == task.project?.id }?.workspaceId
         val base =
             if (workspace == null) {
                 all
             } else {
                 // Express tasks carry no project: they are personal and stay
                 // visible in every workspace.
-                all.filter { it.project == null || it.project?.workspaceId == workspace }
+                all.filter { it.project == null || workspaceOf(it) == workspace }
             }
-        val queued = if (project == null) pendingCreates else pendingCreates.filter { it.projectId == project }
+        val queued =
+            if (project != null) {
+                pendingCreates.filter { it.projectId == project }
+            } else {
+                pendingCreates.filter { op ->
+                    op.projectId == null ||
+                        workspace == null ||
+                        _projects.value.firstOrNull { it.id == op.projectId }?.workspaceId.let {
+                            it == null || it == workspace
+                        }
+                }
+            }
         return tasksWithPendingCreates(base, queued)
     }
 
