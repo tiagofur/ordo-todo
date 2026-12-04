@@ -3818,6 +3818,24 @@
     },
     "focus": {
       "minutesToday": "{minutes, number} min of focus"
+    },
+    "projects": {
+      "new": "New project",
+      "name": "Project name",
+      "rename": "Rename",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "archivedSection": "Archived ({count, number})",
+      "created": "Project created",
+      "updated": "Project updated",
+      "archivedDone": "Project archived",
+      "restoredDone": "Project restored",
+      "planLimit": "Plan limit reached: managed on the web",
+      "workspace": "Workspace",
+      "createWorkspace": "Create workspace",
+      "workspaceCreated": "Workspace created",
+      "needWorkspace": "Create a workspace first",
+      "emptyHint": "No projects yet. Create one to group tasks."
     }
   }
 }

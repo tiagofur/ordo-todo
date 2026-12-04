@@ -3818,6 +3818,24 @@
     },
     "focus": {
       "minutesToday": "{minutes, number} min de foco"
+    },
+    "projects": {
+      "new": "Novo projeto",
+      "name": "Nome do projeto",
+      "rename": "Renomear",
+      "archive": "Arquivar",
+      "unarchive": "Desarquivar",
+      "archivedSection": "Arquivados ({count, number})",
+      "created": "Projeto criado",
+      "updated": "Projeto atualizado",
+      "archivedDone": "Projeto arquivado",
+      "restoredDone": "Projeto restaurado",
+      "planLimit": "Limite do plano atingido: gerencie na web",
+      "workspace": "Espaço de trabalho",
+      "createWorkspace": "Criar espaço de trabalho",
+      "workspaceCreated": "Espaço criado",
+      "needWorkspace": "Primeiro crie um espaço de trabalho",
+      "emptyHint": "Sem projetos ainda. Crie um para agrupar tarefas."
     }
   }
 }

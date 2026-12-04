@@ -318,4 +318,21 @@
     <string name="ritual_streak_start">Start your streak today</string>
     <!-- args: %1$d = minutes (Int) -->
     <string name="focus_minutes_today">%1$d min of focus</string>
+    <string name="projects_new">New project</string>
+    <string name="projects_name">Project name</string>
+    <string name="projects_rename">Rename</string>
+    <string name="projects_archive">Archive</string>
+    <string name="projects_unarchive">Unarchive</string>
+    <!-- args: %1$d = count (Int) -->
+    <string name="projects_archived_section">Archived (%1$d)</string>
+    <string name="projects_created">Project created</string>
+    <string name="projects_updated">Project updated</string>
+    <string name="projects_archived_done">Project archived</string>
+    <string name="projects_restored_done">Project restored</string>
+    <string name="projects_plan_limit">Plan limit reached: managed on the web</string>
+    <string name="projects_workspace">Workspace</string>
+    <string name="projects_create_workspace">Create workspace</string>
+    <string name="projects_workspace_created">Workspace created</string>
+    <string name="projects_need_workspace">Create a workspace first</string>
+    <string name="projects_empty_hint">No projects yet. Create one to group tasks.</string>
 </resources>

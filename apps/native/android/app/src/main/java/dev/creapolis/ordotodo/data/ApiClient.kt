@@ -38,6 +38,8 @@ class ApiClient(
 
     suspend fun post(path: String, body: String? = null): String = request("POST", path, body)
 
+    suspend fun put(path: String, body: String? = null): String = request("PUT", path, body)
+
     suspend fun patch(path: String, body: String? = null): String = request("PATCH", path, body)
 
     suspend fun delete(path: String): String = request("DELETE", path, null)

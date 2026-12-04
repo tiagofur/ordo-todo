@@ -49,23 +49,29 @@ class TimerRepositoryTest {
 
     @Test
     fun decodesTimerStatsResponse() {
+        // Real backend field names (GET /timers/stats response).
         val raw = """
             {
-                "totalWorkMinutes": 100,
+                "totalSessions": 5,
+                "totalWorkSessions": 4,
+                "totalBreakSessions": 1,
+                "totalMinutesWorked": 100,
                 "totalPauseMinutes": 10,
-                "completedPomodoros": 4,
-                "averageSessionLength": 25,
-                "focusScore": 0.92,
-                "mostProductiveHour": 11
+                "pomodorosCompleted": 4,
+                "avgSessionDuration": 25,
+                "avgFocusScore": 0.92,
+                "totalPauses": 7,
+                "avgPausesPerSession": 1,
+                "completionRate": 0.8
             }
         """.trimIndent()
         val stats = json.decodeFromString<TimerStatsResponse>(raw)
+        assertEquals(100, stats.totalMinutesWorked)
         assertEquals(100, stats.totalWorkMinutes)
-        assertEquals(10, stats.totalPauseMinutes)
+        assertEquals(4, stats.pomodorosCompleted)
         assertEquals(4, stats.completedPomodoros)
-        assertEquals(25, stats.averageSessionLength)
-        assertEquals(0.92, stats.focusScore, 0.001)
-        assertEquals(11, stats.mostProductiveHour)
+        assertEquals(25, stats.avgSessionDuration)
+        assertEquals(0.92, stats.avgFocusScore, 0.001)
     }
 
     @Test

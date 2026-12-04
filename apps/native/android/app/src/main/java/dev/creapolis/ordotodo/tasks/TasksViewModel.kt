@@ -8,8 +8,12 @@ import dev.creapolis.ordotodo.data.DayStore
 import dev.creapolis.ordotodo.data.NativeProject
 import dev.creapolis.ordotodo.data.NetworkException
 import dev.creapolis.ordotodo.data.OutboxOp
+import dev.creapolis.ordotodo.data.ProjectsRepository
 import dev.creapolis.ordotodo.data.QuickResult
 import dev.creapolis.ordotodo.data.SessionStore
+import dev.creapolis.ordotodo.data.WorkspaceInfo
+import dev.creapolis.ordotodo.data.WorkspacesRepository
+import dev.creapolis.ordotodo.data.isPlanLimitError
 import dev.creapolis.ordotodo.data.shouldSearchServer
 import dev.creapolis.ordotodo.data.TasksRepository
 import dev.creapolis.ordotodo.data.TodayTask
@@ -17,12 +21,15 @@ import dev.creapolis.ordotodo.data.UnauthorizedException
 import dev.creapolis.ordotodo.hoy.CreateOp
 import dev.creapolis.ordotodo.hoy.Snack
 import dev.creapolis.ordotodo.hoy.tasksWithPendingCreates
+import dev.creapolis.ordotodo.settings.AppSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
@@ -48,6 +55,7 @@ class TasksViewModel(
     private val tasks: TasksRepository,
     private val session: SessionStore? = null,
     private val day: DayStore? = null,
+    private val settings: AppSettings? = null,
     private val onChanged: () -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow<TasksUiState>(TasksUiState.Loading)
@@ -61,6 +69,23 @@ class TasksViewModel(
 
     private val _projects = MutableStateFlow<List<NativeProject>>(emptyList())
     val projects: StateFlow<List<NativeProject>> = _projects
+
+    // Workspace context (B3): server has no active-workspace preference, the
+    // client tracks it and filters projects/tasks locally.
+    private val projectsRepo = ProjectsRepository(tasks.api)
+    private val workspacesRepo = WorkspacesRepository(tasks.api)
+
+    private val _workspaces = MutableStateFlow<List<WorkspaceInfo>>(emptyList())
+    val workspaces: StateFlow<List<WorkspaceInfo>> = _workspaces.asStateFlow()
+
+    private val _activeWorkspaceId = MutableStateFlow<String?>(null)
+    val activeWorkspaceId: StateFlow<String?> = _activeWorkspaceId.asStateFlow()
+
+    private var activeWorkspaceLoaded = false
+
+    /** Busy flag while a project mutation runs (create/rename/color/archive). */
+    private val _projectBusy = MutableStateFlow(false)
+    val projectBusy: StateFlow<Boolean> = _projectBusy.asStateFlow()
 
     private val _events = Channel<Snack>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -220,6 +245,7 @@ class TasksViewModel(
                 } catch (_: Exception) {
                     _projects.value
                 }
+            loadWorkspaces()
             show()
         } catch (_: UnauthorizedException) {
             session?.clear()
@@ -232,10 +258,151 @@ class TasksViewModel(
         }
     }
 
+    private suspend fun loadWorkspaces() {
+        _workspaces.value =
+            try {
+                workspacesRepo.all().filterNot(WorkspaceInfo::isArchived)
+            } catch (_: Exception) {
+                _workspaces.value
+            }
+        if (!activeWorkspaceLoaded) {
+            activeWorkspaceLoaded = true
+            val saved = settings?.activeWorkspaceId?.first()
+            _activeWorkspaceId.value = defaultWorkspaceId(_workspaces.value, saved)
+        }
+    }
+
+    /** Persists the pick and refilters the visible list. */
+    fun setActiveWorkspace(id: String?) {
+        if (_activeWorkspaceId.value == id) return
+        _activeWorkspaceId.value = id
+        viewModelScope.launch {
+            settings?.setActiveWorkspace(id)
+            show()
+        }
+    }
+
+    fun createWorkspace(name: String) {
+        if (name.isBlank() || _projectBusy.value) return
+        viewModelScope.launch {
+            _projectBusy.value = true
+            try {
+                val created = workspacesRepo.create(name)
+                _workspaces.value = _workspaces.value + created
+                setActiveWorkspace(created.id)
+                _events.send(Snack(R.string.projects_workspace_created))
+            } catch (_: UnauthorizedException) {
+                session?.clear()
+            } catch (e: Exception) {
+                _events.send(
+                    Snack(
+                        if (isPlanLimitError(e)) R.string.projects_plan_limit
+                        else R.string.auth_error_network,
+                    ),
+                )
+            } finally {
+                _projectBusy.value = false
+            }
+        }
+    }
+
+    /** Creates a project in the active workspace (plan limits → 402 snack). */
+    fun createProject(name: String, color: String?) {
+        val workspace = _activeWorkspaceId.value
+        if (name.isBlank() || _projectBusy.value) return
+        viewModelScope.launch {
+            if (workspace == null) {
+                _events.send(Snack(R.string.projects_need_workspace))
+                return@launch
+            }
+            _projectBusy.value = true
+            try {
+                projectsRepo.create(name, workspace, color)
+                _events.send(Snack(R.string.projects_created))
+                refreshProjects()
+            } catch (_: UnauthorizedException) {
+                session?.clear()
+            } catch (e: Exception) {
+                _events.send(
+                    Snack(
+                        if (isPlanLimitError(e)) R.string.projects_plan_limit
+                        else R.string.auth_error_network,
+                    ),
+                )
+            } finally {
+                _projectBusy.value = false
+            }
+        }
+    }
+
+    fun updateProject(id: String, name: String?, color: String?) {
+        if (_projectBusy.value) return
+        if (name.isNullOrBlank() && color == null) return
+        viewModelScope.launch {
+            _projectBusy.value = true
+            try {
+                projectsRepo.update(id, name, color)
+                _events.send(Snack(R.string.projects_updated))
+                refreshProjects()
+            } catch (_: UnauthorizedException) {
+                session?.clear()
+            } catch (_: Exception) {
+                _events.send(Snack(R.string.auth_error_network))
+            } finally {
+                _projectBusy.value = false
+            }
+        }
+    }
+
+    /** Archive toggle (`PATCH /projects/:id/archive`): solo OWNER/ADMIN. */
+    fun toggleArchiveProject(id: String) {
+        if (_projectBusy.value) return
+        viewModelScope.launch {
+            _projectBusy.value = true
+            try {
+                val updated = projectsRepo.toggleArchive(id)
+                _events.send(
+                    Snack(
+                        if (updated.archived) R.string.projects_archived_done
+                        else R.string.projects_restored_done,
+                    ),
+                )
+                refreshProjects()
+            } catch (_: UnauthorizedException) {
+                session?.clear()
+            } catch (_: Exception) {
+                _events.send(Snack(R.string.auth_error_network))
+            } finally {
+                _projectBusy.value = false
+            }
+        }
+    }
+
+    /** Re-reads just the project list (mutations must not spin the tab). */
+    private suspend fun refreshProjects() {
+        _projects.value =
+            try {
+                tasks.projects()
+            } catch (_: Exception) {
+                _projects.value
+            }
+        loadWorkspaces()
+        show()
+    }
+
     private fun visible(): List<TodayTask> {
         val project = _projectFilter.value
+        val workspace = _activeWorkspaceId.value
+        val base =
+            if (workspace == null) {
+                all
+            } else {
+                // Express tasks carry no project: they are personal and stay
+                // visible in every workspace.
+                all.filter { it.project == null || it.project?.workspaceId == workspace }
+            }
         val queued = if (project == null) pendingCreates else pendingCreates.filter { it.projectId == project }
-        return tasksWithPendingCreates(all, queued)
+        return tasksWithPendingCreates(base, queued)
     }
 
     private fun show(isOffline: Boolean = false) {

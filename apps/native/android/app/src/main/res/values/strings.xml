@@ -318,4 +318,21 @@
     <string name="ritual_streak_start">Comienza tu racha hoy</string>
     <!-- args: %1$d = minutes (Int) -->
     <string name="focus_minutes_today">%1$d min de foco</string>
+    <string name="projects_new">Nuevo proyecto</string>
+    <string name="projects_name">Nombre del proyecto</string>
+    <string name="projects_rename">Renombrar</string>
+    <string name="projects_archive">Archivar</string>
+    <string name="projects_unarchive">Desarchivar</string>
+    <!-- args: %1$d = count (Int) -->
+    <string name="projects_archived_section">Archivados (%1$d)</string>
+    <string name="projects_created">Proyecto creado</string>
+    <string name="projects_updated">Proyecto actualizado</string>
+    <string name="projects_archived_done">Proyecto archivado</string>
+    <string name="projects_restored_done">Proyecto restaurado</string>
+    <string name="projects_plan_limit">Límite del plan alcanzado: se gestiona en la web</string>
+    <string name="projects_workspace">Espacio de trabajo</string>
+    <string name="projects_create_workspace">Crear espacio de trabajo</string>
+    <string name="projects_workspace_created">Espacio creado</string>
+    <string name="projects_need_workspace">Primero crea un espacio de trabajo</string>
+    <string name="projects_empty_hint">Aún no tienes proyectos. Crea uno para agrupar tareas.</string>
 </resources>

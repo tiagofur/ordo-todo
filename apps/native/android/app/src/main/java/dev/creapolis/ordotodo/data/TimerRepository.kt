@@ -35,15 +35,29 @@ data class SwitchTaskResponse(
     val switchedAt: String,
 )
 
+/**
+ * Wire mirror of `GET /timers/stats` (real backend field names — the old
+ * guessed names decoded to silent zeros forever).
+ */
 @Serializable
 data class TimerStatsResponse(
-    val totalWorkMinutes: Int = 0,
+    val totalSessions: Int = 0,
+    val totalWorkSessions: Int = 0,
+    val totalBreakSessions: Int = 0,
+    val totalMinutesWorked: Int = 0,
+    val totalBreakMinutes: Int = 0,
+    val pomodorosCompleted: Int = 0,
+    val avgSessionDuration: Int = 0,
+    val avgFocusScore: Double = 0.0,
+    val totalPauses: Int = 0,
+    val avgPausesPerSession: Int = 0,
     val totalPauseMinutes: Int = 0,
-    val completedPomodoros: Int = 0,
-    val averageSessionLength: Int = 0,
-    val focusScore: Double = 0.0,
-    val mostProductiveHour: Int? = null,
-)
+    val completionRate: Double = 0.0,
+) {
+    /** Names the UI actually renders (kept stable across wire changes). */
+    val totalWorkMinutes: Int get() = totalMinutesWorked
+    val completedPomodoros: Int get() = pomodorosCompleted
+}
 
 @Serializable
 private data class UserPreferencesWire(
@@ -90,7 +104,9 @@ class TimerRepository(
     }
 
     suspend fun stats(date: String): TimerStatsResponse {
-        val text = api.get("/timers/stats?date=$date")
+        // The endpoint only accepts startDate/endDate (the documented `date`
+        // query does not exist in the DTO → 400); a single day = both equal.
+        val text = api.get("/timers/stats?startDate=$date&endDate=$date")
         if (text.isBlank()) return TimerStatsResponse()
         return json.decodeFromString(text)
     }

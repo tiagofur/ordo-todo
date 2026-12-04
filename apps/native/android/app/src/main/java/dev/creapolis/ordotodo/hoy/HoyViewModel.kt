@@ -333,7 +333,8 @@ class HoyViewModel(
         if (!projectsLoaded) {
             _projects.value =
                 try {
-                    tasks.projects()
+                    // Pickers never offer archived projects (B3).
+                    tasks.projects().filterNot(NativeProject::archived)
                 } catch (_: UnauthorizedException) {
                     session.clear()
                     return _projects.value

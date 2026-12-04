@@ -10,6 +10,10 @@ data class NativeProject(
     val slug: String = "",
     val color: String? = null,
     val workspaceId: String? = null,
+    val description: String? = null,
+    // /projects/all returns non-deleted projects INCLUDING archived ones;
+    // the client splits active vs archived (B3).
+    val archived: Boolean = false,
 )
 
 @Serializable

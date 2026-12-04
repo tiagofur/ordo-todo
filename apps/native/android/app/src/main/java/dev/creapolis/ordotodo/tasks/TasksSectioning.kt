@@ -1,5 +1,6 @@
 package dev.creapolis.ordotodo.tasks
 
+import dev.creapolis.ordotodo.data.NativeProject
 import dev.creapolis.ordotodo.data.TodayTask
 
 enum class TasksSectionKind {
@@ -15,6 +16,21 @@ data class TasksSection(
 
 /** Sort key: scheduled date first, then due date; undated sorts last. */
 fun taskSortDate(task: TodayTask): String = task.scheduledDate ?: task.dueDate ?: "\uFFFF"
+
+/** Projects of the workspace still in use (`archived` split client-side, B3). */
+fun activeProjects(projects: List<NativeProject>, workspaceId: String?): List<NativeProject> =
+    projects.filter { !it.archived && (workspaceId == null || it.workspaceId == workspaceId) }
+
+fun archivedProjects(projects: List<NativeProject>, workspaceId: String?): List<NativeProject> =
+    projects.filter { it.archived && (workspaceId == null || it.workspaceId == workspaceId) }
+
+/**
+ * Default workspace pick: the saved selection when it still exists, else the
+ * first one; null when the user has no workspace yet (new account).
+ */
+fun defaultWorkspaceId(workspaces: List<dev.creapolis.ordotodo.data.WorkspaceInfo>, saved: String?): String? =
+    saved?.takeIf { id -> workspaces.any { it.id == id } }
+        ?: workspaces.firstOrNull()?.id
 
 /**
  * Pure bucketing for the Tareas tab (F3b): done tasks close the list,
