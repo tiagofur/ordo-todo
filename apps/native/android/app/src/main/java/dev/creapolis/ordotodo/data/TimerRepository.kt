@@ -9,7 +9,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Wire mirror of the web timer client (timer endpoints).
@@ -70,6 +69,25 @@ private data class UserPreferencesWire(
     val pomodorosUntilLongBreak: Int? = null,
 )
 
+
+/**
+ * UTC instants covering the LOCAL day `date`. The endpoint only accepts
+ * startDate/endDate (the documented `date` query does not exist → 400) and
+ * compares raw instants; a bare YYYY-MM-DD pair collapses to one UTC
+ * midnight and matches nothing. UTC (`Z`) output also avoids a raw `+` in
+ * the query string, which OkHttp leaves unencoded and the server reads as
+ * a space (positive-offset users got 400s).
+ */
+fun statsRangeUtc(
+    date: String,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Pair<String, String> {
+    val day = LocalDate.parse(date)
+    val start = day.atStartOfDay(zone).toInstant().toString()
+    val end = day.plusDays(1).atStartOfDay(zone).toInstant().toString()
+    return start to end
+}
+
 class TimerRepository(
     private val api: ApiClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
@@ -107,16 +125,7 @@ class TimerRepository(
     }
 
     suspend fun stats(date: String): TimerStatsResponse {
-        // The endpoint only accepts startDate/endDate (the documented `date`
-        // query does not exist in the DTO → 400). The backend compares raw
-        // instants (gte start, lte end), so send the LOCAL day boundaries —
-        // a bare YYYY-MM-DD pair collapses to one UTC-midnight instant and
-        // matches nothing.
-        val zone = ZoneId.systemDefault()
-        val day = LocalDate.parse(date)
-        val formatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME
-        val start = day.atStartOfDay(zone).format(formatter)
-        val end = day.plusDays(1).atStartOfDay(zone).format(formatter)
+        val (start, end) = statsRangeUtc(date)
         val text = api.get("/timers/stats?startDate=$start&endDate=$end")
         if (text.isBlank()) return TimerStatsResponse()
         return json.decodeFromString(text)

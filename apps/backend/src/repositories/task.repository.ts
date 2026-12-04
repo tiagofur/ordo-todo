@@ -491,6 +491,7 @@ export class PrismaTaskRepository implements TaskRepository {
             id: true,
             name: true,
             color: true,
+            workspaceId: true,
             workspace: {
               select: {
                 id: true,
@@ -681,7 +682,7 @@ export class PrismaTaskRepository implements TaskRepository {
         isDeleted: false,
       },
       include: {
-        project: { select: { id: true, name: true, color: true } },
+        project: { select: { id: true, name: true, color: true, workspaceId: true } },
         assignee: { select: { id: true, name: true, image: true } },
         tags: { include: { tag: true } },
         recurrence: true,
@@ -706,7 +707,7 @@ export class PrismaTaskRepository implements TaskRepository {
         isDeleted: false,
       },
       include: {
-        project: { select: { id: true, name: true, color: true } },
+        project: { select: { id: true, name: true, color: true, workspaceId: true } },
         assignee: { select: { id: true, name: true, image: true } },
         tags: { include: { tag: true } },
         recurrence: true,
@@ -732,7 +733,7 @@ export class PrismaTaskRepository implements TaskRepository {
         ...(projectId ? { projectId } : {}),
       },
       include: {
-        project: { select: { id: true, name: true, color: true } },
+        project: { select: { id: true, name: true, color: true, workspaceId: true } },
         assignee: { select: { id: true, name: true, image: true } },
         tags: { include: { tag: true } },
         recurrence: true,
@@ -759,7 +760,7 @@ export class PrismaTaskRepository implements TaskRepository {
         isDeleted: false,
       },
       include: {
-        project: { select: { id: true, name: true, color: true } },
+        project: { select: { id: true, name: true, color: true, workspaceId: true } },
         tags: { include: { tag: true } },
         recurrence: true,
       },

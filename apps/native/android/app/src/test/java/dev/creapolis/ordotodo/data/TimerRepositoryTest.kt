@@ -3,8 +3,11 @@ package dev.creapolis.ordotodo.data
 import dev.creapolis.ordotodo.focus.PomodoroConfig
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneId
 
 class TimerRepositoryTest {
 
@@ -86,5 +89,17 @@ class TimerRepositoryTest {
         assertEquals(6, config.shortBreakMinutes)
         assertEquals(20, config.longBreakMinutes)
         assertEquals(3, config.pomodorosUntilLongBreak)
+    }
+
+    /** B3-1: local-day stats range in UTC — no raw `+` in the query. */
+    @Test
+    fun statsRangeCoversLocalDayInUtc() {
+        val zone = ZoneId.of("Europe/Madrid")
+        val (start, end) = statsRangeUtc("2026-12-04", zone)
+        assertTrue(start.startsWith("2026-12-03T23:00:00Z"))
+        assertTrue(end.startsWith("2026-12-04T23:00:00Z"))
+        // No `+` ever reaches the query string (OkHttp does not encode it).
+        assertFalse(start.contains("+"))
+        assertFalse(end.contains("+"))
     }
 }
