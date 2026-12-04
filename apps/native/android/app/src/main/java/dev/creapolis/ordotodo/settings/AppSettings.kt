@@ -31,6 +31,18 @@ class AppSettings(
     val reminderLeadMinutes: Flow<Int> =
         store.data.map { SettingsLogic.coerceReminderLead(it[KEY_REMINDER_LEAD] ?: 0) }
 
+    /**
+     * Selected workspace (B3). The server has no active-workspace preference;
+     * the client tracks it and filters projects/tasks locally.
+     */
+    val activeWorkspaceId: Flow<String?> = store.data.map { it[KEY_ACTIVE_WORKSPACE] }
+
+    suspend fun setActiveWorkspace(id: String?) {
+        store.edit {
+            if (id == null) it.remove(KEY_ACTIVE_WORKSPACE) else it[KEY_ACTIVE_WORKSPACE] = id
+        }
+    }
+
     suspend fun setThemeMode(mode: String) {
         store.edit { it[KEY_THEME_MODE] = mode }
     }
@@ -52,6 +64,7 @@ class AppSettings(
         private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         private val KEY_AVAILABLE_MINUTES = intPreferencesKey("available_minutes")
         private val KEY_REMINDER_LEAD = intPreferencesKey("reminder_lead_minutes")
+        private val KEY_ACTIVE_WORKSPACE = stringPreferencesKey("active_workspace_id")
 
         fun from(context: Context): AppSettings = AppSettings(context.appSettingsDataStore)
     }

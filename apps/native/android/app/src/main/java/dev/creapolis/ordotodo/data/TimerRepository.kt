@@ -7,6 +7,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Wire mirror of the web timer client (timer endpoints).
@@ -35,15 +37,29 @@ data class SwitchTaskResponse(
     val switchedAt: String,
 )
 
+/**
+ * Wire mirror of `GET /timers/stats` (real backend field names — the old
+ * guessed names decoded to silent zeros forever).
+ */
 @Serializable
 data class TimerStatsResponse(
-    val totalWorkMinutes: Int = 0,
+    val totalSessions: Int = 0,
+    val totalWorkSessions: Int = 0,
+    val totalBreakSessions: Int = 0,
+    val totalMinutesWorked: Int = 0,
+    val totalBreakMinutes: Int = 0,
+    val pomodorosCompleted: Int = 0,
+    val avgSessionDuration: Int = 0,
+    val avgFocusScore: Double = 0.0,
+    val totalPauses: Int = 0,
+    val avgPausesPerSession: Int = 0,
     val totalPauseMinutes: Int = 0,
-    val completedPomodoros: Int = 0,
-    val averageSessionLength: Int = 0,
-    val focusScore: Double = 0.0,
-    val mostProductiveHour: Int? = null,
-)
+    val completionRate: Double = 0.0,
+) {
+    /** Names the UI actually renders (kept stable across wire changes). */
+    val totalWorkMinutes: Int get() = totalMinutesWorked
+    val completedPomodoros: Int get() = pomodorosCompleted
+}
 
 @Serializable
 private data class UserPreferencesWire(
@@ -52,6 +68,25 @@ private data class UserPreferencesWire(
     val longBreakDuration: Int? = null,
     val pomodorosUntilLongBreak: Int? = null,
 )
+
+
+/**
+ * UTC instants covering the LOCAL day `date`. The endpoint only accepts
+ * startDate/endDate (the documented `date` query does not exist → 400) and
+ * compares raw instants; a bare YYYY-MM-DD pair collapses to one UTC
+ * midnight and matches nothing. UTC (`Z`) output also avoids a raw `+` in
+ * the query string, which OkHttp leaves unencoded and the server reads as
+ * a space (positive-offset users got 400s).
+ */
+fun statsRangeUtc(
+    date: String,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Pair<String, String> {
+    val day = LocalDate.parse(date)
+    val start = day.atStartOfDay(zone).toInstant().toString()
+    val end = day.plusDays(1).atStartOfDay(zone).toInstant().toString()
+    return start to end
+}
 
 class TimerRepository(
     private val api: ApiClient,
@@ -90,7 +125,8 @@ class TimerRepository(
     }
 
     suspend fun stats(date: String): TimerStatsResponse {
-        val text = api.get("/timers/stats?date=$date")
+        val (start, end) = statsRangeUtc(date)
+        val text = api.get("/timers/stats?startDate=$start&endDate=$end")
         if (text.isBlank()) return TimerStatsResponse()
         return json.decodeFromString(text)
     }

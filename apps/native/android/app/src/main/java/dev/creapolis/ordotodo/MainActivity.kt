@@ -208,7 +208,7 @@ private fun OrdoRoot(
                     },
             )
         val taskList: TasksViewModel =
-            viewModel(factory = factory { TasksViewModel(tasks, session, day) { hoy.refresh() } })
+            viewModel(factory = factory { TasksViewModel(tasks, session, day, settings) { hoy.refresh() } })
         SideEffect { hoy.onQueueChanged = taskList::reloadQuietly }
         // Connectivity back → sync at once: the outbox used to wait for the
         // next manual pull even after the network returned.

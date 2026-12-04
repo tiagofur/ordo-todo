@@ -27,7 +27,7 @@ export interface TaskProps extends EntityProps<string> {
   publicToken?: string;
   energyRequired?: "LOW" | "MEDIUM" | "HIGH";
   tags?: TagProps[];
-  project?: { id: string; name: string; color: string } | null; // Project information for display
+  project?: { id: string; name: string; color: string; workspaceId?: string | null } | null; // Project information for display
   assignee?: { id: string; name: string; image?: string }; // Assignee information for display
   owner?: { id: string; name: string; image?: string }; // Owner information for display
   isDeleted: boolean;

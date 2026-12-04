@@ -57,8 +57,31 @@
 
 **Verificación B2:** 242 tests Android (0 fallos) + 26 tests backend timers (incluye pass-through de duración) · `assembleRelease` (R8) y `assembleDebug` verdes · smoke E2E en emulador contra backend dev: login → permiso → captura → foco libre (deep link) → sesión viva → mini-player en 2 tabs → pantalla completa → stop con 200.
 
-## B3 — Funciones grandes (decisión del owner)
-- [ ] Gestión de Proyectos + selector de Workspaces.
+## B3-1 — Proyectos + Workspaces en móvil (IMPLEMENTADA, PR en vuelo)
+Elección del owner (de la tanda B3: proyectos/workspaces, bandeja, calendario, notas, chat IA, adjuntos).
+
+**Contrato (exploración completa del backend):**
+- `POST /projects` `{name, workspaceId, color?}`; `PUT /projects/:id` parcial; `PATCH /projects/:id/archive` = **toggle** sin body; `GET /projects/all` = no borrados **incluidos archivados**, cross-workspace por membresía (filtro local); trash (`DELETE`+`restore`+`permanent`) queda para la web.
+- `GET /workspaces` `{id, name, slug, color, ownerId, isArchived, stats}`; **el workspace activo no existe server-side** → se recuerda en `AppSettings` y se filtra local.
+- Usuario solo = OWNER (todo permitido). **Límites FREE: 3 proyectos/workspace y 1 workspace** → `402 PLAN_LIMIT_REACHED` (snackbar dedicado). Un registro nuevo **no trae workspace** → flujo "crear espacio" primero.
+
+**Implementación (Android):**
+- `NativeProject` += `archived`/`description`; `ProjectsRepository` (create/update/archive-toggle) y `WorkspacesRepository` (list/create) nuevos; `AppSettings.activeWorkspaceId`.
+- `TasksViewModel`: workspaces + workspace activo (persistido, validado contra la lista), CRUD/archivo de proyectos con snackbars, 402 mapeado (`isPlanLimitError`), filtro de tareas por workspace en `visible()` (las express, sin proyecto, se ven en todos).
+- `TasksScreen` segmento Proyectos = gestor sereno: chip de workspace (dropdown si >1), "+ Nuevo proyecto" (diálogo nombre + paleta 10 colores), long-press en chip → renombrar/archivar, sección "Archivados (N)" colapsable con desarchivar; estado vacío "Crear espacio de trabajo" para cuentas nuevas; los pickers del detalle no ofrecen archivados.
+- Helper puros + tests: `activeProjects`/`archivedProjects`/`defaultWorkspaceId`/`isPlanLimitError`.
+
+**Verificación:** tests puros nuevos (248 total, 0 fallos), `assembleRelease` verde, smoke E2E contra backend dev (crear workspace → crear proyecto → renombrar → archivar → desarchivar).
+
+**Bugs de contrato cazados por el smoke B3-1 (3):**
+1. **PUT vs PATCH:** `PUT /projects/:id` es el verbo del update; Android enviaba PATCH → 404. `ApiClient.put` añadido y usado.
+2. **`GET /timers/stats` rechaza `date`** ("property should not exist" — el `@ApiQuery date` de Swagger está desactualizado; el DTO solo acepta `startDate`/`endDate`) → los stats de hoy del móvil daban 400 siempre → Android envía `startDate=endDate=día`.
+3. **El modelo de stats nunca coincidió con la respuesta real** (`totalMinutesWorked`/`pomodorosCompleted`/`avgFocusScore` vs los nombres inventados de Android) → estadísticas de foco SIEMPRE en cero. Modelo alineado a la respuesta real con getters estables (`totalWorkMinutes`/`completedPomodoros`) para la UI.
+
+Nota: el entorno dev no aplica el tope FREE de proyectos (el 4º pasó 201) — el snackbar de 402 queda cubierto por test unitario (`isPlanLimitError`) y se validará con el plan real del owner.
+
+## B3 restante (pendiente decisión owner)
+- [x] Gestión de Proyectos + selector de Workspaces (B3-1 arriba).
 - [ ] Vista Calendario (días/semana).
 - [ ] Notas rápidas.
 - [ ] Bandeja de notificaciones in-app (`/notifications`) y push FCM después (backend sin registro de device-tokens, T17 sigue bloqueado).

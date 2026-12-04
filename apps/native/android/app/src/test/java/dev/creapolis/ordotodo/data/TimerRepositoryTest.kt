@@ -3,8 +3,11 @@ package dev.creapolis.ordotodo.data
 import dev.creapolis.ordotodo.focus.PomodoroConfig
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneId
 
 class TimerRepositoryTest {
 
@@ -49,23 +52,29 @@ class TimerRepositoryTest {
 
     @Test
     fun decodesTimerStatsResponse() {
+        // Real backend field names (GET /timers/stats response).
         val raw = """
             {
-                "totalWorkMinutes": 100,
+                "totalSessions": 5,
+                "totalWorkSessions": 4,
+                "totalBreakSessions": 1,
+                "totalMinutesWorked": 100,
                 "totalPauseMinutes": 10,
-                "completedPomodoros": 4,
-                "averageSessionLength": 25,
-                "focusScore": 0.92,
-                "mostProductiveHour": 11
+                "pomodorosCompleted": 4,
+                "avgSessionDuration": 25,
+                "avgFocusScore": 0.92,
+                "totalPauses": 7,
+                "avgPausesPerSession": 1,
+                "completionRate": 0.8
             }
         """.trimIndent()
         val stats = json.decodeFromString<TimerStatsResponse>(raw)
+        assertEquals(100, stats.totalMinutesWorked)
         assertEquals(100, stats.totalWorkMinutes)
-        assertEquals(10, stats.totalPauseMinutes)
+        assertEquals(4, stats.pomodorosCompleted)
         assertEquals(4, stats.completedPomodoros)
-        assertEquals(25, stats.averageSessionLength)
-        assertEquals(0.92, stats.focusScore, 0.001)
-        assertEquals(11, stats.mostProductiveHour)
+        assertEquals(25, stats.avgSessionDuration)
+        assertEquals(0.92, stats.avgFocusScore, 0.001)
     }
 
     @Test
@@ -80,5 +89,17 @@ class TimerRepositoryTest {
         assertEquals(6, config.shortBreakMinutes)
         assertEquals(20, config.longBreakMinutes)
         assertEquals(3, config.pomodorosUntilLongBreak)
+    }
+
+    /** B3-1: local-day stats range in UTC — no raw `+` in the query. */
+    @Test
+    fun statsRangeCoversLocalDayInUtc() {
+        val zone = ZoneId.of("Europe/Madrid")
+        val (start, end) = statsRangeUtc("2026-12-04", zone)
+        assertTrue(start.startsWith("2026-12-03T23:00:00Z"))
+        assertTrue(end.startsWith("2026-12-04T23:00:00Z"))
+        // No `+` ever reaches the query string (OkHttp does not encode it).
+        assertFalse(start.contains("+"))
+        assertFalse(end.contains("+"))
     }
 }
