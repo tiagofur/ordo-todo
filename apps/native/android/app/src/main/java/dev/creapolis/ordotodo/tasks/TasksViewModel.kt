@@ -373,8 +373,11 @@ class TasksViewModel(
                 // Archiving the selected project must not leave a ghost filter.
                 if (updated.archived && _projectFilter.value == id) {
                     _projectFilter.value = null
+                    // Full pull: `all` was fetched under the old project filter.
+                    refresh()
+                } else {
+                    refreshProjects()
                 }
-                refreshProjects()
             } catch (_: UnauthorizedException) {
                 session?.clear()
             } catch (_: Exception) {
