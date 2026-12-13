@@ -57,6 +57,7 @@ import { CreateSubtaskDto } from './dto/create-subtask.dto';
 import { FreezeTaskDto } from './dto/freeze-task.dto';
 import { ApplyDayPlanDto } from './dto/apply-day-plan.dto';
 import { DismissDayPlanDto } from './dto/dismiss-day-plan.dto';
+import { OptionalDatePipe } from '../common/pipes/query-validation.pipes';
 
 @Controller('tasks')
 @UseGuards(JwtAuthGuard)
@@ -162,7 +163,7 @@ export class TasksController {
   @CacheTTL(CACHE_TTL.TASKS)
   findScheduled(
     @CurrentUser() user: RequestUser,
-    @Query('date') dateStr?: string,
+    @Query('date', OptionalDatePipe) dateStr?: string,
   ) {
     const date = dateStr ? new Date(dateStr) : new Date();
     return this.tasksService.findScheduledForDate(user.id, date);
@@ -186,8 +187,8 @@ export class TasksController {
   @Get('time-blocks')
   findTimeBlocks(
     @CurrentUser() user: RequestUser,
-    @Query('start') startStr?: string,
-    @Query('end') endStr?: string,
+    @Query('start', OptionalDatePipe) startStr?: string,
+    @Query('end', OptionalDatePipe) endStr?: string,
   ) {
     const now = new Date();
     // Default to current week

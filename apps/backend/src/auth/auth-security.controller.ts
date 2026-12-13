@@ -18,6 +18,7 @@ import { AuthService } from './auth.service';
 import { JwtSecretRotationService } from './jwt-rotation.service';
 import { AuthAuditService } from './auth-audit.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { OptionalNonNegativeIntPipe } from '../common/pipes/query-validation.pipes';
 
 @ApiTags('Auth')
 @ApiBearerAuth()
@@ -132,7 +133,7 @@ export class AuthSecurityController {
   })
   async getRecentLogs(
     @CurrentUser() user?: any,
-    @Query('limit') limit?: string,
+    @Query('limit', OptionalNonNegativeIntPipe) limit?: string,
   ) {
     const parsedLimit = limit ? parseInt(limit, 10) : 50;
     return this.authAuditService.getRecentLogs({

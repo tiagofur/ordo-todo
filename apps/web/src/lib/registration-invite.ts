@@ -33,10 +33,23 @@ export function resolveRegisterErrorMessage(
   error: unknown,
   t: (key: string) => string,
   fallback: string,
+  codeMessages: Record<string, string> = {},
 ): string {
   const code = extractApiErrorCode(error);
+  if (code && codeMessages[code]) return codeMessages[code];
   const key = code ? INVITE_ERROR_KEYS[code] : undefined;
   if (key) return t(key);
+  // Never surface axios' generic "Request failed with status code 400":
+  // prefer the server's message, else the fallback.
+  const response = (
+    error as { response?: { status?: number; data?: { message?: unknown } } } | null
+  )?.response;
+  if (typeof response?.status === "number") {
+    const serverMessage = response.data?.message;
+    return typeof serverMessage === "string" && serverMessage
+      ? serverMessage
+      : fallback;
+  }
   return error instanceof Error && error.message ? error.message : fallback;
 }
 

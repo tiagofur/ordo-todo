@@ -103,8 +103,8 @@ export class CommentsController {
     description: 'Unauthorized - JWT token required',
   })
   @ApiResponse({ status: 404, description: 'Comment not found' })
-  findOne(@Param('id') id: string) {
-    return this.commentsService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.commentsService.findOne(id, user.id);
   }
 
   /**

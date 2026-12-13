@@ -996,7 +996,9 @@
     "description": "Organize suas tarefas em projetos dentro de um fluxo de trabalho",
     "templates": {
       "title": "Selecionar Modelo",
-      "tasksCount": "{count} tarefas iniciais"
+      "tasksCount": "{count} tarefas iniciais",
+      "hide": "Ocultar modelos",
+      "use": "Usar modelo"
     },
     "emptyState": {
       "title": "Sem espaços de trabalho",
@@ -1009,7 +1011,8 @@
       "namePlaceholder": "Ex: Redesign Web, Marketing Q4",
       "workspace": "Espaço de Trabalho *",
       "description": "Descrição",
-      "descriptionPlaceholder": "Descrição opcional do projeto..."
+      "descriptionPlaceholder": "Descrição opcional do projeto...",
+      "icon": "Ícone"
     },
     "buttons": {
       "cancel": "Cancelar",
@@ -3248,7 +3251,8 @@
         "inviteInvalid": "Este código de convite não é válido",
         "inviteInactive": "Este código de convite foi desativado",
         "inviteExpired": "Este código de convite expirou",
-        "inviteExhausted": "Este código de convite já foi usado"
+        "inviteExhausted": "Este código de convite já foi usado",
+        "invalidName": "Digite seu nome e sobrenome usando apenas letras, espaços, apóstrofos ou hífens."
       },
       "success": "Conta criada com sucesso"
     },

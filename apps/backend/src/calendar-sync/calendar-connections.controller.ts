@@ -1,3 +1,4 @@
+import { IntegrationProvider } from '@prisma/client';
 import {
   Controller,
   Delete,
@@ -9,6 +10,7 @@ import {
   Query,
   Res,
   UseGuards,
+  ParseEnumPipe,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -50,7 +52,7 @@ export class CalendarConnectionsController {
   @ApiResponse({ status: HttpStatus.OK, description: 'Authorize URL + state.' })
   startConnect(
     @CurrentUser() user: RequestUser,
-    @Param('provider') provider: string,
+    @Param('provider', new ParseEnumPipe(IntegrationProvider)) provider: string,
   ) {
     return this.connections.startConnect(user.email, provider);
   }
@@ -59,7 +61,7 @@ export class CalendarConnectionsController {
   @Get(':provider/callback')
   @ApiOperation({ summary: 'OAuth callback (exchanges the code)' })
   async callback(
-    @Param('provider') provider: string,
+    @Param('provider', new ParseEnumPipe(IntegrationProvider)) provider: string,
     @Query('code') code: string,
     @Query('state') state: string,
     @Res() res: Response,
@@ -80,7 +82,7 @@ export class CalendarConnectionsController {
   @ApiOperation({ summary: 'Disconnect calendar provider' })
   disconnect(
     @CurrentUser() user: RequestUser,
-    @Param('provider') provider: string,
+    @Param('provider', new ParseEnumPipe(IntegrationProvider)) provider: string,
   ): Promise<void> {
     return this.connections.disconnect(user.email, provider);
   }

@@ -785,6 +785,7 @@ export default function DashboardPage() {
         workspaces={workspaces.map((w: any) => ({ id: w.id, name: w.name }))}
         isLoadingWorkspaces={isLoadingWorkspaces}
         workflows={workflows.map((w: any) => ({ id: w.id, name: w.name }))}
+        onCreateWorkspace={() => router.push("/workspaces")}
         onSubmit={async (data, templateTasks) => {
           let workflowId = data.workflowId;
 

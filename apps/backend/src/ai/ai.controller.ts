@@ -40,6 +40,11 @@ import { AIAskDto } from './dto/ai-ask.dto';
 import { AIDailyReportDto } from './dto/ai-daily-report.dto';
 import { AIRechargeDto } from './dto/ai-usage.dto';
 import { ExecutePlanDto, ProposePlanDto } from './tools/dto/agent-tools.dto';
+import {
+  OptionalDatePipe,
+  OptionalNonNegativeIntPipe,
+} from '../common/pipes/query-validation.pipes';
+import { UpdateAIProfileDto } from './dto/update-ai-profile.dto';
 
 @ApiTags('AI')
 @ApiBearerAuth()
@@ -264,8 +269,8 @@ export class AIController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getWellbeing(
     @CurrentUser() user: RequestUser,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
+    @Query('startDate', OptionalDatePipe) startDate?: string,
+    @Query('endDate', OptionalDatePipe) endDate?: string,
   ) {
     return this.aiService.getWellbeingIndicators(
       user.id,
@@ -344,7 +349,7 @@ export class AIController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getWorkPatterns(
     @CurrentUser() user: RequestUser,
-    @Query('days') days?: string,
+    @Query('days', OptionalNonNegativeIntPipe) days?: string,
   ) {
     const parsedDays = days ? parseInt(days, 10) : 14;
     return this.burnoutService.analyzeWorkPatterns(user.id, parsedDays);
@@ -668,7 +673,7 @@ export class AIController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   updateProfile(
     @CurrentUser() user: RequestUser,
-    @Body() updateData: Record<string, any>,
+    @Body() updateData: UpdateAIProfileDto,
   ) {
     return this.aiService.updateProfile(user.id, updateData);
   }
@@ -839,7 +844,7 @@ export class AIController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async generateWeeklyReport(
     @CurrentUser() user: RequestUser,
-    @Query('weekStart') weekStart?: string,
+    @Query('weekStart', OptionalDatePipe) weekStart?: string,
   ) {
     const parsedWeekStart = weekStart ? new Date(weekStart) : undefined;
     return this.aiService.generateWeeklyReport(user.id, parsedWeekStart);
@@ -885,7 +890,7 @@ export class AIController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async generateMonthlyReport(
     @CurrentUser() user: RequestUser,
-    @Query('monthStart') monthStart?: string,
+    @Query('monthStart', OptionalDatePipe) monthStart?: string,
   ) {
     const parsedMonthStart = monthStart ? new Date(monthStart) : undefined;
     return this.aiService.generateMonthlyReport(user.id, parsedMonthStart);
@@ -1031,8 +1036,8 @@ export class AIController {
   getReports(
     @CurrentUser() user: RequestUser,
     @Query('scope') scope?: string,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query('limit', OptionalNonNegativeIntPipe) limit?: string,
+    @Query('offset', OptionalNonNegativeIntPipe) offset?: string,
   ) {
     return this.aiService.getReports(user.id, {
       scope,
@@ -1070,8 +1075,8 @@ export class AIController {
   })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Report not found' })
-  getReport(@Param('id') id: string) {
-    return this.aiService.getReport(id);
+  getReport(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.aiService.getReport(id, user.id);
   }
 
   @Delete('reports/:id')
@@ -1089,7 +1094,7 @@ export class AIController {
   @ApiResponse({ status: 204, description: 'Report deleted successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Report not found' })
-  deleteReport(@Param('id') id: string) {
-    return this.aiService.deleteReport(id);
+  deleteReport(@Param('id') id: string, @CurrentUser() user: RequestUser) {
+    return this.aiService.deleteReport(id, user.id);
   }
 }

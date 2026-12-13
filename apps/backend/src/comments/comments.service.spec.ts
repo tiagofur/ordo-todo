@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CommentsService } from './comments.service';
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Comment } from '@ordo-todo/core';
 import type { CommentRepository } from '@ordo-todo/core';
 import { ActivitiesService } from '../activities/activities.service';
@@ -534,6 +534,17 @@ describe('CommentsService', () => {
       (mockComment.id as string) = commentId;
 
       commentRepository.findById = jest.fn().mockResolvedValue(mockComment);
+      (prismaService.task?.findUnique as jest.Mock).mockResolvedValue({
+        id: 'task-1',
+        ownerId: userId,
+        assigneeId: null,
+        project: { workspaceId: 'ws-1' },
+      });
+      (
+        prismaService.workspaceMember?.findUnique as jest.Mock
+      ).mockResolvedValue({
+        role: 'MEMBER',
+      });
 
       // Mock author lookup
       (prismaService.user?.findUnique as jest.Mock).mockResolvedValue({
@@ -543,7 +554,7 @@ describe('CommentsService', () => {
         image: null,
       });
 
-      const result = await service.findOne(commentId);
+      const result = await service.findOne(commentId, userId);
 
       expect(result).toHaveProperty('id', commentId);
       expect(result).toHaveProperty('author');
@@ -553,8 +564,30 @@ describe('CommentsService', () => {
     it('should throw NotFoundException if comment not found', async () => {
       commentRepository.findById = jest.fn().mockResolvedValue(null);
 
-      await expect(service.findOne('nonexistent')).rejects.toThrow(
+      await expect(service.findOne('nonexistent', 'user-1')).rejects.toThrow(
         NotFoundException,
+      );
+    });
+
+    it('rechaza leer un comentario de una tarea de otro workspace (IDOR)', async () => {
+      const mockComment = Comment.create({
+        taskId: 'task-1',
+        userId: 'owner',
+        content: 'Secreto',
+      });
+      commentRepository.findById = jest.fn().mockResolvedValue(mockComment);
+      (prismaService.task?.findUnique as jest.Mock).mockResolvedValue({
+        id: 'task-1',
+        ownerId: 'owner',
+        assigneeId: null,
+        project: { workspaceId: 'ws-1' },
+      });
+      (
+        prismaService.workspaceMember?.findUnique as jest.Mock
+      ).mockResolvedValue(null);
+
+      await expect(service.findOne('c-1', 'intruder')).rejects.toThrow(
+        ForbiddenException,
       );
     });
   });

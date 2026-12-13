@@ -27,6 +27,7 @@ import { AdminGuard } from '../admin/admin.guard';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { User } from '@prisma/client';
+import { OptionalNonNegativeIntPipe } from '../common/pipes/query-validation.pipes';
 
 @ApiTags('Blog')
 @Controller('blog')
@@ -41,8 +42,8 @@ export class BlogPostController {
   @ApiQuery({ name: 'published', required: false, type: Boolean })
   @ApiResponse({ status: 200, description: 'Return all blog posts.' })
   findAll(
-    @Query('skip') skip?: string,
-    @Query('take') take?: string,
+    @Query('skip', OptionalNonNegativeIntPipe) skip?: string,
+    @Query('take', OptionalNonNegativeIntPipe) take?: string,
     @Query('published') published?: string,
   ) {
     return this.blogPostService.findAll({

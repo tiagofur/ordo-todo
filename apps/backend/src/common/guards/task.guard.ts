@@ -16,15 +16,15 @@ export class TaskGuard extends BaseResourceGuard {
     const projectId = request.query?.projectId;
 
     // Log for debugging
-    this.logger.log(`[TaskGuard] Request URL: ${request.url}`);
-    this.logger.log(`[TaskGuard] Route path: ${request.route?.path}`);
-    this.logger.log(
+    this.logger.debug(`[TaskGuard] Request URL: ${request.url}`);
+    this.logger.debug(`[TaskGuard] Route path: ${request.route?.path}`);
+    this.logger.debug(
       `[TaskGuard] Query params: ${JSON.stringify(request.query)}`,
     );
-    this.logger.log(`[TaskGuard] ProjectId from query: ${projectId}`);
+    this.logger.debug(`[TaskGuard] ProjectId from query: ${projectId}`);
 
     if (isDeletedListRoute && projectId) {
-      this.logger.log(
+      this.logger.debug(
         `[TaskGuard] Detected /deleted endpoint with projectId: ${projectId}`,
       );
 
@@ -38,7 +38,7 @@ export class TaskGuard extends BaseResourceGuard {
         return null;
       }
 
-      this.logger.log(
+      this.logger.debug(
         `[TaskGuard] Found workspaceId: ${project.workspaceId} for project: ${projectId}`,
       );
       return project.workspaceId;
@@ -98,5 +98,33 @@ export class TaskGuard extends BaseResourceGuard {
     if (!task) return false;
 
     return task.ownerId === user.id || task.assigneeId === user.id;
+  }
+}
+
+/**
+ * TaskGuard para rutas que nombran el parámetro `:taskId` en vez de `:id`
+ * (p. ej. GET /timers/task/:taskId). Mismas reglas: miembro del workspace
+ * del proyecto, u owner/assignee si la tarea es express.
+ */
+@Injectable()
+export class TaskIdParamGuard extends TaskGuard {
+  private asTaskRequest(request: any) {
+    return {
+      url: request.url,
+      query: {},
+      route: undefined,
+      params: { id: request.params?.taskId },
+    };
+  }
+
+  protected async getWorkspaceId(request: any): Promise<string | null> {
+    return super.getWorkspaceId(this.asTaskRequest(request));
+  }
+
+  protected async authorizeWithoutWorkspace(
+    request: any,
+    user: { id: string },
+  ): Promise<boolean> {
+    return super.authorizeWithoutWorkspace(this.asTaskRequest(request), user);
   }
 }

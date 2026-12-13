@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { Button } from "@ordo-todo/ui";
 import { cn } from "@/lib/utils";
+import { isModalDialogOpen } from "@/lib/is-modal-dialog-open";
 import { useRouter } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { useWorkspaces } from "@/lib/api-hooks";
@@ -49,6 +50,8 @@ interface AIFeatureTourStep {
 const AI_FEATURES_TOUR_KEY = "ai-features-tour-seen-v2";
 const AI_TOUR_ID = "ai-features-tour";
 const AI_TOUR_DELAY_MS = 2000;
+const AI_TOUR_RETRY_MS = 1500;
+
 
 interface AIFeaturesTourContextType {
   showTour: () => void;
@@ -192,12 +195,20 @@ function AIFeaturesTourInner({ children }: { children: ReactNode }) {
     if (activeTours.length > 0 || acquiredRef.current) return;
     setHasSeenTour(false);
 
-    const timer = setTimeout(() => {
+    // Nunca abrir el tour encima de un diálogo en uso (p. ej. el usuario
+    // acaba de abrir "Nuevo proyecto"): reintenta hasta que se cierre.
+    let timer: ReturnType<typeof setTimeout>;
+    const tryShow = () => {
+      if (isModalDialogOpen()) {
+        timer = setTimeout(tryShow, AI_TOUR_RETRY_MS);
+        return;
+      }
       if (useOnboardingStore.getState().tryAcquire(AI_TOUR_ID)) {
         acquiredRef.current = true;
         setIsVisible(true);
       }
-    }, AI_TOUR_DELAY_MS);
+    };
+    timer = setTimeout(tryShow, AI_TOUR_DELAY_MS);
     return () => clearTimeout(timer);
   }, [isAuthenticated, activeTours, pathname]);
 

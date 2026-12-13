@@ -22,6 +22,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ChatService } from './chat.service';
 import { CreateConversationDto, SendMessageDto } from './dto/chat.dto';
+import { OptionalNonNegativeIntPipe } from '../common/pipes/query-validation.pipes';
 
 interface RequestUser {
   id: string;
@@ -65,8 +66,8 @@ export class ChatController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   getConversations(
     @CurrentUser() user: RequestUser,
-    @Query('limit') limit?: string,
-    @Query('offset') offset?: string,
+    @Query('limit', OptionalNonNegativeIntPipe) limit?: string,
+    @Query('offset', OptionalNonNegativeIntPipe) offset?: string,
     @Query('includeArchived') includeArchived?: string,
   ) {
     return this.chatService.getConversations(user.id, {

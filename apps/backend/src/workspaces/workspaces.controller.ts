@@ -49,6 +49,7 @@ import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { ChangeMemberRoleDto } from './dto/change-member-role.dto';
 import { UpdateWorkspaceSettingsDto } from './dto/update-workspace-settings.dto';
 import { CreateAuditLogDto } from './dto/create-audit-log.dto';
+import { OptionalNonNegativeIntPipe } from '../common/pipes/query-validation.pipes';
 
 @ApiTags('Workspaces')
 @ApiBearerAuth()
@@ -746,8 +747,8 @@ export class WorkspacesController {
   @ApiResponse({ status: 403, description: 'Insufficient permissions' })
   getAuditLogs(
     @Param('id') workspaceId: string,
-    @Query('limit') limit?: number,
-    @Query('offset') offset?: number,
+    @Query('limit', OptionalNonNegativeIntPipe) limit?: number,
+    @Query('offset', OptionalNonNegativeIntPipe) offset?: number,
   ) {
     return this.workspacesService.getAuditLogs(workspaceId, limit, offset);
   }

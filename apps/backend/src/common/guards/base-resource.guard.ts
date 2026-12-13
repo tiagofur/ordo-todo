@@ -2,6 +2,7 @@ import {
   Injectable,
   CanActivate,
   ExecutionContext,
+  BadRequestException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -23,6 +24,13 @@ export class BaseResourceGuard implements CanActivate {
     if (!user) return false;
 
     const workspaceId = await this.getWorkspaceId(request);
+
+    // Los guards corren antes que ValidationPipe: un workspaceId del body o
+    // la query puede llegar como número, array (?workspaceId=a&workspaceId=b)
+    // u objeto y Prisma lo rechazaba con un 500.
+    if (workspaceId && typeof workspaceId !== 'string') {
+      throw new BadRequestException('workspaceId must be a string');
+    }
 
     if (!workspaceId) {
       // Ideally we should default to false for security, but some endpoints might not have workspace context.

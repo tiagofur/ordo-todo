@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type {
+  AIProfileProps,
   AIProfileRepository,
   ProductivityReportRepository,
   AnalyticsRepository,
@@ -42,6 +43,7 @@ import { SchedulingService } from '../scheduling/scheduling.service';
 import { DurationLearningService } from '../scheduling/duration-learning.service';
 import type { DayPlan } from '../scheduling/day-planner';
 import { selectDayPlanCandidates } from '../scheduling/candidate-criteria';
+import type { UpdateAIProfileDto } from './dto/update-ai-profile.dto';
 
 const ASK_SYSTEM_PROMPT =
   'Answer the question using ONLY the provided sources. ' +
@@ -296,21 +298,26 @@ export class AIService {
     return profile.props;
   }
 
-  async updateProfile(userId: string, updateData: Record<string, any>) {
-    const profile = await this.aiProfileRepository.findByUserId(userId);
+  async updateProfile(userId: string, updateData: UpdateAIProfileDto) {
+    // Solo los campos editables; el dueño siempre es el usuario autenticado
+    // (un `userId`/`id` del cliente nunca llega a la entidad).
+    const patch: Partial<AIProfileProps> = {};
+    if (updateData.peakHours !== undefined)
+      patch.peakHours = updateData.peakHours;
+    if (updateData.peakDays !== undefined) patch.peakDays = updateData.peakDays;
+    if (updateData.avgTaskDuration !== undefined)
+      patch.avgTaskDuration = updateData.avgTaskDuration;
+    if (updateData.completionRate !== undefined)
+      patch.completionRate = updateData.completionRate;
+    if (updateData.categoryPreferences !== undefined)
+      patch.categoryPreferences = updateData.categoryPreferences;
 
-    if (!profile) {
-      // Create new profile if it doesn't exist
-      const newProfile = await this.aiProfileRepository.findOrCreate(userId);
-      // Update with provided data
-      const updated = newProfile.clone(updateData);
-      const saved = await this.aiProfileRepository.save(updated);
-      return saved.props;
-    }
-
-    // Update existing profile
-    const updated = profile.clone(updateData);
-    const saved = await this.aiProfileRepository.save(updated);
+    const profile =
+      (await this.aiProfileRepository.findByUserId(userId)) ??
+      (await this.aiProfileRepository.findOrCreate(userId));
+    const saved = await this.aiProfileRepository.save(
+      profile.clone({ ...patch, userId }),
+    );
     return saved.props;
   }
 
@@ -869,15 +876,21 @@ export class AIService {
     return reports.map((r) => r.props);
   }
 
-  async getReport(reportId: string) {
+  /**
+   * Devuelve un informe del usuario. Antes no filtraba por dueño: cualquier
+   * usuario autenticado leía (y borraba) informes ajenos por id.
+   * @throws NotFoundException si no existe o pertenece a otro usuario
+   */
+  async getReport(reportId: string, userId: string) {
     const report = await this.reportRepository.findById(reportId);
-    if (!report) {
-      return null;
+    if (!report || report.props.userId !== userId) {
+      throw new NotFoundException('Report not found');
     }
     return report.props;
   }
 
-  async deleteReport(reportId: string) {
+  async deleteReport(reportId: string, userId: string) {
+    await this.getReport(reportId, userId);
     await this.reportRepository.delete(reportId);
   }
 

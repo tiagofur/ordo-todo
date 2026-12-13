@@ -13,6 +13,7 @@ import {
   SemanticSearchService,
   SearchOptions,
 } from './semantic-search.service';
+import { OptionalNonNegativeIntPipe } from '../common/pipes/query-validation.pipes';
 
 @ApiTags('Search')
 @ApiBearerAuth()
@@ -110,7 +111,7 @@ export class SearchController {
     @Query('types') types?: string,
     @Query('projectId') projectId?: string,
     @Query('includeCompleted') includeCompleted?: string,
-    @Query('limit') limit?: string,
+    @Query('limit', OptionalNonNegativeIntPipe) limit?: string,
     @CurrentUser() user?: RequestUser,
   ) {
     if (!query || query.trim().length === 0) {

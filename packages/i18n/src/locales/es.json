@@ -1004,7 +1004,9 @@
     "description": "Organiza tus tareas en proyectos dentro de un flujo de trabajo",
     "templates": {
       "title": "Seleccionar Plantilla",
-      "tasksCount": "{count} tareas iniciales"
+      "tasksCount": "{count} tareas iniciales",
+      "hide": "Ocultar plantillas",
+      "use": "Usar plantilla"
     },
     "emptyState": {
       "title": "No hay espacios de trabajo",
@@ -1017,7 +1019,8 @@
       "namePlaceholder": "Ej: Rediseño Web, Marketing Q4",
       "workspace": "Espacio de Trabajo *",
       "description": "Descripción",
-      "descriptionPlaceholder": "Descripción opcional del proyecto..."
+      "descriptionPlaceholder": "Descripción opcional del proyecto...",
+      "icon": "Icono"
     },
     "buttons": {
       "cancel": "Cancelar",
@@ -3256,7 +3259,8 @@
         "inviteInvalid": "El código de invitación no es válido",
         "inviteInactive": "Este código de invitación está desactivado",
         "inviteExpired": "Este código de invitación ha caducado",
-        "inviteExhausted": "Este código de invitación ya se ha usado"
+        "inviteExhausted": "Este código de invitación ya se ha usado",
+        "invalidName": "Escribe tu nombre y apellido usando solo letras, espacios, apóstrofes o guiones."
       },
       "success": "Cuenta creada exitosamente"
     },

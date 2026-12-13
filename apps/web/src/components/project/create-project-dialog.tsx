@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
+
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -80,6 +82,8 @@ interface CreateProjectDialogProps {
   onSubmit: (data: CreateProjectFormData, templateTasks?: ProjectTemplateTask[]) => Promise<void> | void;
   /** Called when workflow needs to be created (if none exists) */
   onCreateWorkflow?: (workspaceId: string) => Promise<string>;
+  /** Called from the empty state ("no workspaces") action button */
+  onCreateWorkspace?: () => void;
   /** Custom labels for i18n */
   labels?: {
     title?: string;
@@ -125,31 +129,35 @@ export function CreateProjectDialog({
   isPending = false,
   onSubmit,
   onCreateWorkflow: _onCreateWorkflow,
+  onCreateWorkspace,
   labels = {},
 }: CreateProjectDialogProps) {
+  // Textos por defecto desde i18n (antes eran literales en inglés y ningún
+  // llamador pasaba `labels`, así que el diálogo salía en inglés en es/pt).
+  const t = useTranslations('CreateProjectDialog');
   const {
-    title = 'Create Project',
-    description = 'Create a new project to start tracking your tasks.',
-    descriptionPlaceholder = 'Project description (optional)',
-    nameRequired = 'Project name is required',
-    workspaceRequired = 'Workspace is required',
-    createWorkspace: _createWorkspace = 'Please create a workspace first',
-    emptyTitle = 'No Workspaces Found',
-    emptyDescription = 'You need a workspace to create projects.',
-    emptyAction = 'Create Workspace',
-    templatesTitle = 'Start with a Template',
-    tasksCount = (count: number) => `${count} Tasks`,
-    hideTemplates = 'Hide Templates',
-    useTemplate = 'Use Template',
-    colorLabel = 'Color',
-    iconLabel = 'Icon',
-    nameLabel = 'Name',
-    namePlaceholder = 'Project Name',
-    workspaceLabel = 'Workspace',
-    descriptionLabel = 'Description',
-    cancel = 'Cancel',
-    create = 'Create Project',
-    creating = 'Creating...',
+    title = t('title'),
+    description = t('description'),
+    descriptionPlaceholder = t('form.descriptionPlaceholder'),
+    nameRequired = t('validation.nameRequired'),
+    workspaceRequired = t('validation.workspaceRequired'),
+    createWorkspace: _createWorkspace = t('toast.createWorkspace'),
+    emptyTitle = t('emptyState.title'),
+    emptyDescription = t('emptyState.description'),
+    emptyAction = t('emptyState.action'),
+    templatesTitle = t('templates.title'),
+    tasksCount = (count: number) => t('templates.tasksCount', { count }),
+    hideTemplates = t('templates.hide'),
+    useTemplate = t('templates.use'),
+    colorLabel = t('form.color'),
+    iconLabel = t('form.icon'),
+    nameLabel = t('form.name'),
+    namePlaceholder = t('form.namePlaceholder'),
+    workspaceLabel = t('form.workspace'),
+    descriptionLabel = t('form.description'),
+    cancel = t('buttons.cancel'),
+    create = t('buttons.create'),
+    creating = t('buttons.creating'),
   } = labels;
 
   // ODD 025: azul canónico de la paleta única.
@@ -269,7 +277,9 @@ export function CreateProjectDialog({
               description={emptyDescription}
               actionLabel={emptyAction}
               onAction={() => {
+                // Antes solo cerraba el diálogo (callejón sin salida).
                 onOpenChange(false);
+                onCreateWorkspace?.();
               }}
             />
           ) : (

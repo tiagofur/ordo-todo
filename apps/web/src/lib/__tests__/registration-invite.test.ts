@@ -53,6 +53,27 @@ describe('registration-invite helpers (ODD 019 S5)', () => {
       ).toBe('Email already registered');
     });
 
+    it('maps extra machine codes (INVALID_NAME) to the given message', () => {
+      expect(
+        resolveRegisterErrorMessage(apiError('INVALID_NAME'), t, 'fallback', {
+          INVALID_NAME: 'Escribe tu nombre y apellido',
+        }),
+      ).toBe('Escribe tu nombre y apellido');
+    });
+
+    it("never shows axios' generic status text for HTTP errors", () => {
+      const axiosLike = Object.assign(new Error('Request failed with status code 409'), {
+        response: { status: 409, data: { message: 'Email already registered' } },
+      });
+      expect(resolveRegisterErrorMessage(axiosLike, t, 'fallback')).toBe(
+        'Email already registered',
+      );
+      const noMessage = Object.assign(new Error('Request failed with status code 500'), {
+        response: { status: 500, data: {} },
+      });
+      expect(resolveRegisterErrorMessage(noMessage, t, 'fallback')).toBe('fallback');
+    });
+
     it('falls back when the error carries no usable message', () => {
       expect(resolveRegisterErrorMessage({}, t, 'fallback')).toBe('fallback');
       expect(resolveRegisterErrorMessage(apiError('SOMETHING_ELSE'), t, 'fallback')).toBe(

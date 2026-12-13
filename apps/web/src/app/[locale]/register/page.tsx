@@ -246,7 +246,9 @@ function SignUpForm() {
     } catch (error: unknown) {
       // ODD 019: machine-readable invite codes → precise messages.
       toast.error(
-        resolveRegisterErrorMessage(error, tInvite, t("errors.createFailed")),
+        resolveRegisterErrorMessage(error, tInvite, t("errors.createFailed"), {
+          INVALID_NAME: t("errors.invalidName"),
+        }),
       );
     } finally {
       setIsLoading(false);
