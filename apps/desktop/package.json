@@ -32,6 +32,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@hello-pangea/dnd": "^18.0.1",
+    "@hookform/resolvers": "^7.0.16",
     "@ordo-todo/api-client": "*",
     "@ordo-todo/auth-provider": "*",
     "@ordo-todo/config": "*",
