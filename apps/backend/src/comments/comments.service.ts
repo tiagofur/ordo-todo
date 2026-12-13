@@ -108,47 +108,7 @@ export class CommentsService {
     );
 
     // SECURITY: Ensure task exists and user has access to the workspace
-    const task = await this.prisma.task.findUnique({
-      where: { id: createCommentDto.taskId },
-      select: {
-        id: true,
-        ownerId: true,
-        assigneeId: true,
-        project: {
-          select: {
-            workspaceId: true,
-          },
-        },
-      },
-    });
-
-    if (!task) {
-      throw new NotFoundException('Task not found');
-    }
-
-    // ODD 021: tarea express (sin proyecto) — solo owner/assignee, sin membership
-    if (!task.project) {
-      if (task.ownerId !== userId && task.assigneeId !== userId) {
-        throw new ForbiddenException(
-          'You do not have permission to comment on this task',
-        );
-      }
-    } else {
-      const membership = await this.prisma.workspaceMember.findUnique({
-        where: {
-          workspaceId_userId: {
-            workspaceId: task.project.workspaceId,
-            userId: userId,
-          },
-        },
-      });
-
-      if (!membership) {
-        throw new ForbiddenException(
-          'You do not have permission to comment on this task',
-        );
-      }
-    }
+    const task = await this.assertTaskAccess(createCommentDto.taskId, userId);
 
     // Resolve mentions: explicit member IDs first, exact-name fallback second
     // (sin proyecto no hay members que mencionar: devuelve [])
@@ -334,6 +294,58 @@ export class CommentsService {
   }
 
   /**
+   * Verifica que la tarea exista y que el usuario pueda verla: miembro del
+   * workspace del proyecto, u owner/assignee si es una tarea express.
+   * @throws NotFoundException si la tarea no existe
+   * @throws ForbiddenException si el usuario no tiene acceso
+   */
+  private async assertTaskAccess(taskId: string, userId: string) {
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      select: {
+        id: true,
+        ownerId: true,
+        assigneeId: true,
+        project: {
+          select: {
+            workspaceId: true,
+          },
+        },
+      },
+    });
+
+    if (!task) {
+      throw new NotFoundException('Task not found');
+    }
+
+    // ODD 021: tarea express (sin proyecto) — solo owner/assignee, sin membership
+    if (!task.project) {
+      if (task.ownerId !== userId && task.assigneeId !== userId) {
+        throw new ForbiddenException(
+          'You do not have permission to comment on this task',
+        );
+      }
+    } else {
+      const membership = await this.prisma.workspaceMember.findUnique({
+        where: {
+          workspaceId_userId: {
+            workspaceId: task.project.workspaceId,
+            userId: userId,
+          },
+        },
+      });
+
+      if (!membership) {
+        throw new ForbiddenException(
+          'You do not have permission to comment on this task',
+        );
+      }
+    }
+
+    return task;
+  }
+
+  /**
    * Finds a single comment by ID.
    *
    * @param id - The ID of the comment to find
@@ -345,12 +357,15 @@ export class CommentsService {
    * const comment = await commentsService.findOne('comment-123');
    * ```
    */
-  async findOne(id: string): Promise<CommentWithAuthor> {
+  async findOne(id: string, userId: string): Promise<CommentWithAuthor> {
     const comment = await this.commentRepository.findById(id);
 
     if (!comment) {
       throw new NotFoundException('Comment not found');
     }
+
+    // Antes cualquier usuario autenticado leía cualquier comentario por id.
+    await this.assertTaskAccess(comment.taskId, userId);
 
     return this.enrichWithAuthor(comment);
   }

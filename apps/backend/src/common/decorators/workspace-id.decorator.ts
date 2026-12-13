@@ -1,4 +1,15 @@
-import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import {
+  BadRequestException,
+  createParamDecorator,
+  ExecutionContext,
+} from '@nestjs/common';
+
+function asId(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new BadRequestException('workspaceId must be a string');
+  }
+  return value;
+}
 
 /**
  * Param decorator to extract the workspaceId from the request.
@@ -15,19 +26,19 @@ export const WorkspaceId = createParamDecorator(
     // Try to get from header first (preferred)
     const headerWorkspaceId = request.headers['x-workspace-id'];
     if (headerWorkspaceId) {
-      return headerWorkspaceId as string;
+      return asId(headerWorkspaceId);
     }
 
     // Fall back to query param
     const queryWorkspaceId = request.query?.workspaceId;
     if (queryWorkspaceId) {
-      return queryWorkspaceId as string;
+      return asId(queryWorkspaceId);
     }
 
     // Fall back to body (for POST requests)
     const bodyWorkspaceId = request.body?.workspaceId;
     if (bodyWorkspaceId) {
-      return bodyWorkspaceId as string;
+      return asId(bodyWorkspaceId);
     }
 
     // If attached by a guard
@@ -35,7 +46,7 @@ export const WorkspaceId = createParamDecorator(
       return request.workspaceId as string;
     }
 
-    throw new Error(
+    throw new BadRequestException(
       'WorkspaceId not found. Please provide x-workspace-id header or workspaceId query param.',
     );
   },

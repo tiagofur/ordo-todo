@@ -1,4 +1,11 @@
-import { Controller, Get, Query, Param, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Query,
+  Param,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -11,6 +18,9 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { RequestUser } from '../common/types/request-user.interface';
 import { AnalyticsService } from './analytics.service';
+import { OptionalDatePipe } from '../common/pipes/query-validation.pipes';
+import { WorkspaceGuard } from '../common/guards/workspace.guard';
+import { WorkspaceContext } from '../common/decorators/workspace-context.decorator';
 
 @ApiTags('Analytics')
 @ApiBearerAuth()
@@ -67,9 +77,9 @@ export class AnalyticsController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   getDailyMetrics(
     @CurrentUser() user: RequestUser,
-    @Query('date') date?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
+    @Query('date', OptionalDatePipe) date?: string,
+    @Query('startDate', OptionalDatePipe) startDate?: string,
+    @Query('endDate', OptionalDatePipe) endDate?: string,
   ) {
     // Support both single date and date range queries
     // If startDate/endDate provided, use range; otherwise use single date
@@ -128,7 +138,7 @@ export class AnalyticsController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   getWeeklyMetrics(
     @CurrentUser() user: RequestUser,
-    @Query('weekStart') weekStart?: string,
+    @Query('weekStart', OptionalDatePipe) weekStart?: string,
   ) {
     const parsedDate = weekStart ? new Date(weekStart) : undefined;
     return this.analyticsService.getWeeklyMetrics(user.id, parsedDate);
@@ -177,7 +187,7 @@ export class AnalyticsController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   getMonthlyMetrics(
     @CurrentUser() user: RequestUser,
-    @Query('monthStart') monthStart?: string,
+    @Query('monthStart', OptionalDatePipe) monthStart?: string,
   ) {
     const parsedDate = monthStart ? new Date(monthStart) : undefined;
     return this.analyticsService.getMonthlyMetrics(user.id, parsedDate);
@@ -229,9 +239,12 @@ export class AnalyticsController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   getDateRangeMetrics(
     @CurrentUser() user: RequestUser,
-    @Query('startDate') startDate: string,
-    @Query('endDate') endDate: string,
+    @Query('startDate', OptionalDatePipe) startDate: string,
+    @Query('endDate', OptionalDatePipe) endDate: string,
   ) {
+    if (!startDate || !endDate) {
+      throw new BadRequestException('startDate and endDate are required');
+    }
     return this.analyticsService.getDateRangeMetrics(
       user.id,
       new Date(startDate),
@@ -504,10 +517,12 @@ export class AnalyticsController {
     description: 'Forbidden - Not a member of the workspace',
   })
   @ApiResponse({ status: 404, description: 'Workspace not found' })
+  @UseGuards(WorkspaceGuard)
+  @WorkspaceContext({ type: 'direct', paramName: 'workspaceId' })
   getTeamMetrics(
     @Param('workspaceId') workspaceId: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
+    @Query('startDate', OptionalDatePipe) startDate?: string,
+    @Query('endDate', OptionalDatePipe) endDate?: string,
   ) {
     return this.analyticsService.getTeamMetrics(
       workspaceId,

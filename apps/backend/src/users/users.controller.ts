@@ -1,3 +1,4 @@
+import { IntegrationProvider } from '@prisma/client';
 import {
   Controller,
   Get,
@@ -14,6 +15,7 @@ import {
   UploadedFile,
   BadRequestException,
   Param,
+  ParseEnumPipe,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
@@ -315,7 +317,7 @@ export class UsersController extends BaseController {
   })
   async connectIntegration(
     @CurrentUser() user: RequestUser,
-    @Param('provider') provider: string,
+    @Param('provider', new ParseEnumPipe(IntegrationProvider)) provider: string,
     @Body() body: any,
   ) {
     return this.usersService.connectIntegration(user.email, provider, body);
@@ -332,7 +334,7 @@ export class UsersController extends BaseController {
   })
   async disconnectIntegration(
     @CurrentUser() user: RequestUser,
-    @Param('provider') provider: string,
+    @Param('provider', new ParseEnumPipe(IntegrationProvider)) provider: string,
   ) {
     return this.usersService.disconnectIntegration(user.email, provider);
   }

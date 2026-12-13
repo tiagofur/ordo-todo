@@ -1,5 +1,6 @@
 import { NestFactory, HttpAdapterHost } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { DefaultBodyPipe } from './common/pipes/default-body.pipe';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { WinstonModule } from 'nest-winston';
@@ -223,6 +224,7 @@ API endpoints are rate-limited. Exceeding limits will result in 429 errors.`,
 
   // Global validation pipe
   app.useGlobalPipes(
+    new DefaultBodyPipe(),
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,

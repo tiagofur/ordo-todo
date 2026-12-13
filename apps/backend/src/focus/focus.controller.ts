@@ -7,6 +7,7 @@ import {
   Param,
   Query,
   UseGuards,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -21,6 +22,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { RequestUser } from '../common/types/request-user.interface';
 import { FocusAudioService } from './focus-audio.service';
+import { TrackUsageDto, UpdateFocusPreferencesDto } from './dto/focus.dto';
 
 @ApiTags('Focus')
 @ApiBearerAuth()
@@ -61,6 +63,26 @@ export class FocusController {
     return this.focusAudioService.getAvailableTracks();
   }
 
+  @Get('tracks/recommended')
+  @ApiOperation({
+    summary: 'Get recommended tracks based on time of day',
+    description:
+      'Retrieve personalized track recommendations based on the current time of day and user preferences.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Recommended tracks retrieved successfully',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized - JWT token required',
+  })
+  getRecommendedTracks(@CurrentUser() user: RequestUser) {
+    return this.focusAudioService.getRecommendedTracks(user.id);
+  }
+
+  // ============ FOCUS MODES ============
+
   @Get('tracks/:id')
   @ApiOperation({
     summary: 'Get a specific track by ID',
@@ -85,28 +107,10 @@ export class FocusController {
     description: 'Track not found',
   })
   getTrack(@Param('id') id: string) {
-    return this.focusAudioService.getTrack(id);
+    const track = this.focusAudioService.getTrack(id);
+    if (!track) throw new NotFoundException('Track not found');
+    return track;
   }
-
-  @Get('tracks/recommended')
-  @ApiOperation({
-    summary: 'Get recommended tracks based on time of day',
-    description:
-      'Retrieve personalized track recommendations based on the current time of day and user preferences.',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Recommended tracks retrieved successfully',
-  })
-  @ApiResponse({
-    status: 401,
-    description: 'Unauthorized - JWT token required',
-  })
-  getRecommendedTracks(@CurrentUser() user: RequestUser) {
-    return this.focusAudioService.getRecommendedTracks(user.id);
-  }
-
-  // ============ FOCUS MODES ============
 
   @Get('modes')
   @ApiOperation({
@@ -150,7 +154,9 @@ export class FocusController {
     description: 'Focus mode not found',
   })
   getMode(@Param('id') id: string) {
-    return this.focusAudioService.getMode(id);
+    const mode = this.focusAudioService.getMode(id);
+    if (!mode) throw new NotFoundException('Focus mode not found');
+    return mode;
   }
 
   // ============ USER PREFERENCES ============
@@ -200,6 +206,9 @@ export class FocusController {
     @Param('trackId') trackId: string,
     @CurrentUser() user: RequestUser,
   ) {
+    if (!this.focusAudioService.getTrack(trackId)) {
+      throw new NotFoundException('Track not found');
+    }
     return this.focusAudioService.toggleFavorite(user.id, trackId);
   }
 
@@ -285,12 +294,7 @@ export class FocusController {
   })
   updatePreferences(
     @CurrentUser() user: RequestUser,
-    @Body()
-    body: {
-      defaultVolume?: number;
-      enableTransitions?: boolean;
-      preferredModeId?: string | null;
-    },
+    @Body() body: UpdateFocusPreferencesDto,
   ) {
     return this.focusAudioService.saveUserPreferences(user.id, body);
   }
@@ -372,7 +376,7 @@ export class FocusController {
   })
   recordTrackUsage(
     @CurrentUser() user: RequestUser,
-    @Body() body: { trackId: string; durationMinutes: number },
+    @Body() body: TrackUsageDto,
   ) {
     return this.focusAudioService.recordTrackUsage(
       user.id,

@@ -8,6 +8,48 @@ import {
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Prisma } from '@prisma/client';
+import { DomainError } from '@ordo-todo/core';
+
+const DOMAIN_RULES: Array<[RegExp, HttpStatus]> = [
+  [/not found|não encontrad|no encontrad/i, HttpStatus.NOT_FOUND],
+  [
+    /^unauthorized$|not a member|forbidden|permission|not allowed|do not own|access denied/i,
+    HttpStatus.FORBIDDEN,
+  ],
+  [/already exists|duplicate/i, HttpStatus.CONFLICT],
+  [
+    /is required|are required|^no active|must |cannot |can't |invalid|is not |already|between|exceed|negative|empty|não pode|too (long|short|many)/i,
+    HttpStatus.BAD_REQUEST,
+  ],
+];
+
+/**
+ * Status HTTP para un error de dominio, o null si no lo es. Solo se aplica a
+ * `Error` "plano" y a subclases DomainError: los errores de programación
+ * (TypeError, RangeError…) siguen siendo 500 aunque su mensaje contenga
+ * palabras como "Cannot".
+ */
+function domainStatus(exception: Error): HttpStatus | null {
+  const isDomain = exception instanceof DomainError;
+  if (exception.constructor !== Error && !isDomain) return null;
+  if (isDomain && exception.code === 'INVALID_CREDENTIALS') {
+    return HttpStatus.UNAUTHORIZED;
+  }
+  for (const [re, status] of DOMAIN_RULES) {
+    if (re.test(exception.message)) return status;
+  }
+  return null;
+}
+
+/** Texto estándar para un status (p. ej. 400 → "Bad Request"). */
+function statusText(status: number): string {
+  const key = HttpStatus[status];
+  if (!key) return 'Error';
+  return key
+    .split('_')
+    .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+    .join(' ');
+}
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -33,22 +75,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    console.log(
-      '🔍 [GlobalExceptionFilter] Exception caught:',
-      exception instanceof Error ? exception.message : exception,
-    );
-    console.log(
-      '🔍 [GlobalExceptionFilter] Exception type:',
-      exception instanceof Object &&
-        'constructor' in exception &&
-        exception.constructor
-        ? exception.constructor.name
-        : typeof exception,
-    );
-    if (exception instanceof Error) {
-      console.log('🔍 [GlobalExceptionFilter] Stack trace:', exception.stack);
-    }
-
     let httpStatus = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
     let error = 'Internal Server Error';
@@ -58,13 +84,16 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     // Handle HttpException
     if (exception instanceof HttpException) {
       httpStatus = exception.getStatus();
+      error = statusText(httpStatus);
       const response = exception.getResponse();
       if (typeof response === 'string') {
         message = response;
       } else if (typeof response === 'object' && response !== null) {
         const responseObj = response as Record<string, unknown>;
         message = (responseObj.message as string) || message;
-        error = (responseObj.error as string) || error;
+        // Sin `error` explícito, usar el texto del status (antes un 400 con
+        // cuerpo objeto salía etiquetado "Internal Server Error").
+        error = (responseObj.error as string) || statusText(httpStatus);
         // Preserve machine-readable codes (ODD 019 INVITE_*, etc.) so the
         // frontend can map them to precise messages.
         if (typeof responseObj.code === 'string') {
@@ -111,11 +140,32 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           message = 'Invalid relation';
           error = 'Bad Request';
           break;
-        default:
+        case 'P2023':
           httpStatus = HttpStatus.BAD_REQUEST;
-          message = `Database error: ${exception.message}`;
+          message = 'Invalid identifier format';
+          error = 'Bad Request';
+          break;
+        default:
+          // Nunca exponer el mensaje de Prisma: incluye rutas del servidor
+          // y la consulta. El detalle queda en el log.
+          httpStatus = HttpStatus.BAD_REQUEST;
+          message = 'Invalid request';
           error = 'Bad Request';
       }
+    }
+    // Argumentos con tipo inválido que llegan a Prisma (p. ej. un id numérico
+    // en el body o un enum desconocido): es un error del cliente, no un 500.
+    else if (exception instanceof Prisma.PrismaClientValidationError) {
+      httpStatus = HttpStatus.BAD_REQUEST;
+      message = 'Invalid request data';
+      error = 'Bad Request';
+    }
+    // Errores de dominio de @ordo-todo/core (lanzados como Error/DomainError
+    // con mensajes como "Task not found"): mapearlos a 4xx en vez de 500.
+    else if (exception instanceof Error && domainStatus(exception) !== null) {
+      httpStatus = domainStatus(exception)!;
+      message = exception.message;
+      error = statusText(httpStatus);
     }
     // Handle Generic Errors
     else if (exception instanceof Error) {

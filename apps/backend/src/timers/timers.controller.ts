@@ -27,6 +27,7 @@ import { ResumeTimerDto } from './dto/resume-timer.dto';
 import { SwitchTaskDto } from './dto/switch-task.dto';
 import { GetSessionsDto } from './dto/get-sessions.dto';
 import { GetTimerStatsDto } from './dto/timer-stats.dto';
+import { TaskIdParamGuard } from '../common/guards/task.guard';
 
 @ApiTags('Timers')
 @ApiBearerAuth()
@@ -374,6 +375,7 @@ export class TimersController {
   })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Task not found' })
+  @UseGuards(TaskIdParamGuard)
   getTaskSessions(
     @Param('taskId') taskId: string,
     @CurrentUser() user: RequestUser,

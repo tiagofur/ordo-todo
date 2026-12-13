@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { TimersController } from './timers.controller';
 import { TimersService } from './timers.service';
+import { PrismaService } from '../database/prisma.service';
 
 describe('TimersController', () => {
   let controller: TimersController;
@@ -28,7 +29,12 @@ describe('TimersController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [TimersController],
-      providers: [{ provide: TimersService, useValue: mockTimersService }],
+      providers: [
+        // Los guards por ruta (TaskIdParamGuard / WorkspaceGuard) se resuelven
+        // al compilar el módulo aunque el test llame al controller directo.
+        { provide: PrismaService, useValue: {} },
+        { provide: TimersService, useValue: mockTimersService },
+      ],
     }).compile();
 
     controller = module.get<TimersController>(TimersController);

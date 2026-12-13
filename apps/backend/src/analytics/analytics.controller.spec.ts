@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AnalyticsController } from './analytics.controller';
 import { AnalyticsService } from './analytics.service';
+import { PrismaService } from '../database/prisma.service';
 
 describe('AnalyticsController', () => {
   let controller: AnalyticsController;
@@ -30,6 +31,9 @@ describe('AnalyticsController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AnalyticsController],
       providers: [
+        // Los guards por ruta (TaskIdParamGuard / WorkspaceGuard) se resuelven
+        // al compilar el módulo aunque el test llame al controller directo.
+        { provide: PrismaService, useValue: {} },
         { provide: AnalyticsService, useValue: mockAnalyticsService },
       ],
     }).compile();
