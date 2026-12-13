@@ -12,6 +12,9 @@ fallos y corrígelos en loop para liberar en producción sin beta".
    inválidos; anónimo. Cualquier 5xx o >10 s es hallazgo.
 3. Pase IDOR: un segundo usuario llama cada ruta con ids reales del primero;
    cualquier 2xx sobre un recurso ajeno es hallazgo.
+4. Web: crawler Playwright por las 32 rutas autenticadas (errores JS/consola)
+   y suite Playwright de flujos críticos (auth, tareas, proyectos, hábitos,
+   notas) contra build de producción (`next start`) + backend real.
 
 ## Hallazgos y fixes (S#)
 
@@ -52,9 +55,32 @@ fallos y corrígelos en loop para liberar en producción sin beta".
 - **S8** Ruido de logs: `console.log` de cada excepción en el filtro y logs
   `info` por request en `TaskGuard` → eliminados / `debug`.
 
+### Web / clientes
+
+- **W1 (bug funcional)** `GET /habits/today` devuelve `{ habits, grouped, summary }`
+  pero la página de hábitos web y los widgets de dashboard (web y desktop)
+  hacían `Array.isArray(data) ? data : []` → la lista de hoy salía **siempre
+  vacía**. Nuevo helper `extractTodayHabits()` en `@ordo-todo/api-client`
+  (+ tests) usado en los tres sitios.
+- **W2 (UX/i18n)** `CreateProjectDialog` estaba en inglés fijo (ningún caller
+  pasaba `labels`) y su estado "sin workspace" era un callejón sin salida.
+  Ahora usa `useTranslations('CreateProjectDialog')` por defecto y expone
+  `onCreateWorkspace` (dashboard y proyectos llevan a `/workspaces`).
+- **W3 (UX)** El tour de IA se abría encima de diálogos modales y bloqueaba
+  el formulario; ahora espera a que no haya `role="dialog"` abierto.
+- **W4 (UX)** Registro con nombre inválido (p. ej. con dígitos) mostraba
+  "Request failed with status code 400" o nada. Nuevo mensaje localizado
+  `Auth.register.errors.invalidName` y `resolveRegisterErrorMessage` nunca
+  muestra el texto genérico de axios.
+- **W5 (tests)** Las specs Playwright de `apps/web/e2e` estaban obsoletas
+  (selectores y rutas de versiones anteriores). Reescritas con helpers
+  compartidos (`e2e/helpers.ts`); 10/10 pasan.
+
 ## Allowed edit surfaces
 
-`apps/backend/src/**`, `apps/backend/test/**`, este doc.
+`apps/backend/src/**`, `apps/backend/test/**`, `apps/web/src/**`,
+`apps/web/e2e/**`, `apps/desktop/src/components/dashboard/HabitsWidget.tsx`,
+`packages/api-client/src/**`, `packages/i18n/src/locales/*.json`, este doc.
 
 ## Verification
 
@@ -63,6 +89,11 @@ cd apps/backend
 npm run check-types
 npm run test                       # unit
 npm run test:e2e                   # incluye test/hardening-regressions.e2e-spec.ts
+
+cd ../web
+npx vitest run
+npm run build && npx next start -p 3100 &   # backend en :3101
+npx playwright test --trace off             # e2e/*.spec.ts
 ```
 
 ## Log
@@ -75,3 +106,6 @@ npm run test:e2e                   # incluye test/hardening-regressions.e2e-spec
   OK (nueva suite de regresión con 23 casos); check-types y build OK.
 - Fuzzer después: 0 respuestas 500 (solo 503 esperados de IA sin
   `GEMINI_API_KEY`), 0 IDOR.
+- Web: crawler 32/32 rutas sin errores JS; Playwright 10/10 (antes de W1 falló
+  hábitos); vitest web 56 archivos / 351 tests OK; api-client 15/264 OK;
+  desktop 16/140 OK; `turbo check-types` 16/16 OK; eslint 0 errores.

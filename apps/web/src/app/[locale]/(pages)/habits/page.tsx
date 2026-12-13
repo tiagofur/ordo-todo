@@ -26,6 +26,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { useTranslations, useFormatter } from "next-intl";
 import { useTodayHabits, useCompleteHabit, useUncompleteHabit } from "@/lib/api-hooks";
+import { extractTodayHabits } from "@ordo-todo/api-client";
 import { toast } from "sonner";
 import { HabitCelebration, useHabitCelebration } from "@/components/habit/habit-celebration";
 import dynamic from "next/dynamic";
@@ -91,8 +92,9 @@ export default function HabitsPage() {
   const completeHabit = useCompleteHabit();
   const uncompleteHabit = useUncompleteHabit();
 
-  // API returns Habit[] directly
-  const habitsData = Array.isArray(todayData) ? todayData : [];
+  // GET /habits/today devuelve { habits, grouped, summary } (TodayHabitsResponse).
+  // Antes se esperaba un array y la página mostraba siempre "No hay hábitos".
+  const habitsData = extractTodayHabits(todayData);
   const habits: Habit[] = habitsData;
 
   const summary = {

@@ -18,6 +18,7 @@ import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import type { TaskPriority } from "@ordo-todo/api-client";
 import { cn } from "@/lib/utils";
+import { useRouter } from "@/i18n/navigation";
 
 const CreateProjectDialog = dynamic(
   () =>
@@ -31,6 +32,7 @@ type StatusFilter = "all" | "active" | "completed" | "archived";
 type ViewMode = "grid" | "list";
 
 export default function ProjectsPage() {
+  const router = useRouter();
   const t = useTranslations("Projects");
   const [showCreateProject, setShowCreateProject] = useState(false);
 
@@ -405,6 +407,7 @@ export default function ProjectsPage() {
           onOpenChange={setShowCreateProject}
           workspaceId={selectedWorkspaceId || undefined}
           workflows={workflows?.map((w) => ({ id: w.id, name: w.name })) || []}
+          onCreateWorkspace={() => router.push("/workspaces")}
           onSubmit={async (data, templateTasks) => {
             let workflowId = data.workflowId;
 

@@ -1004,7 +1004,9 @@
     "description": "Organize your tasks into projects within a workflow",
     "templates": {
       "title": "Select a Template",
-      "tasksCount": "{count} starter tasks"
+      "tasksCount": "{count} starter tasks",
+      "hide": "Hide Templates",
+      "use": "Use Template"
     },
     "emptyState": {
       "title": "No workspaces",
@@ -1017,7 +1019,8 @@
       "namePlaceholder": "Ex: Web Redesign, Marketing Q4",
       "workspace": "Workspace *",
       "description": "Description",
-      "descriptionPlaceholder": "Optional project description..."
+      "descriptionPlaceholder": "Optional project description...",
+      "icon": "Icon"
     },
     "buttons": {
       "cancel": "Cancel",
@@ -3256,7 +3259,8 @@
         "inviteInvalid": "This invite code is not valid",
         "inviteInactive": "This invite code has been deactivated",
         "inviteExpired": "This invite code has expired",
-        "inviteExhausted": "This invite code has already been used"
+        "inviteExhausted": "This invite code has already been used",
+        "invalidName": "Enter your first and last name using only letters, spaces, apostrophes or hyphens."
       },
       "success": "Account created successfully"
     },

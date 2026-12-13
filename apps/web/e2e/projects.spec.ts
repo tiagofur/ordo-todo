@@ -1,50 +1,40 @@
 import { test, expect } from '@playwright/test';
+import { createWorkspace, gotoApp, registerViaUI } from './helpers';
 
 test.describe('Project Management', () => {
-    const timestamp = Date.now();
-    const username = `projectuser_${timestamp}`;
-    const email = `project_${timestamp}@example.com`;
-    const password = 'Password@123';
-
-    test('can register and create a project', async ({ page }) => {
-        // --- 1. Registration ---
-        await page.goto('/es/register');
-        await expect(page.locator('form')).toBeVisible({ timeout: 15000 });
-
-        await page.locator('#name').fill('Project User');
-        await page.getByPlaceholder('usuario123').fill(username);
-        await page.waitForTimeout(1000);
-        await page.locator('#email').fill(email);
-        await page.locator('#password').fill(password);
-        await page.locator('#confirmPassword').fill(password);
-        await page.getByRole('button', { name: 'Crear Cuenta' }).click();
-        await expect(page).toHaveURL(/.*\/dashboard/, { timeout: 20000 });
-
-        // --- 2. Navigation to Projects ---
-        await page.getByRole('link', { name: 'Proyectos' }).click();
-        await expect(page).toHaveURL(/.*\/projects/);
-
-        // --- 3. Create Project ---
-        // Click New Project Button
+    test('new user without workspace is guided to create one (no dead end)', async ({ page }) => {
+        await registerViaUI(page, 'nows');
+        await gotoApp(page, 'projects');
         await page.getByRole('button', { name: 'Nuevo Proyecto' }).first().click();
+        const dialog = page.getByRole('dialog');
+        // Dialog is translated (it used to be hard-coded English).
+        await expect(dialog.getByText('No hay espacios de trabajo')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Crear Workspace' }).click();
+        await expect(page).toHaveURL(/\/workspaces/);
+    });
 
-        // Wait for Dialog
-        await expect(page.getByRole('dialog')).toBeVisible();
+    test('can create a workspace and a project in it', async ({ page }) => {
+        await registerViaUI(page, 'proj');
+        const wsName = `WS ${Date.now()}`;
+        await createWorkspace(page, wsName);
 
-        // Fill Project Name
-        const projectName = `My Project ${timestamp}`;
-        // Using getByLabel('Nombre', { exact: false }) is still valid, or use ID if available in dialog
-        // In CreateProjectDialog: <input id="name" ...>
-        // So I can use locator('#name') inside the dialog. 
-        // But the registration form also had #name.
-        // Once registered, we are on a new page, so #name in dialog is unique.
-        await page.locator('div[role="dialog"] #name').fill(projectName);
+        await gotoApp(page, 'projects');
+        await page.getByRole('button', { name: 'Nuevo Proyecto' }).first().click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByText('Crear Proyecto').first()).toBeVisible();
 
-        // Submit
-        await page.getByRole('button', { name: 'Crear Proyecto' }).click();
+        const projectName = `Proyecto ${Date.now()}`;
+        await dialog.locator('#name').fill(projectName);
+        // Pick the workspace when the dialog asks for one.
+        const wsSelect = dialog.getByRole('combobox').first();
+        if (await wsSelect.isVisible().catch(() => false)) {
+            await wsSelect.click();
+            await page.getByRole('option', { name: wsName }).click();
+        }
+        await dialog.getByRole('button', { name: 'Crear Proyecto' }).click();
 
-        // --- 4. Verify Project Creation ---
-        await expect(page.getByRole('dialog')).toBeHidden();
-        await expect(page.getByText(projectName)).toBeVisible();
+        await expect(dialog).toBeHidden({ timeout: 15000 });
+        await expect(page.getByText(projectName).first()).toBeVisible({ timeout: 15000 });
     });
 });

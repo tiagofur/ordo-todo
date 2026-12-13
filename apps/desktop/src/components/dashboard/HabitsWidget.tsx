@@ -9,11 +9,13 @@
  * - i18n translations via react-i18next
  */
 
+import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useTodayHabits, useCompleteHabit, useUncompleteHabit } from "@/hooks/api";
 import { HabitsWidget as SharedHabitsWidget } from "@ordo-todo/ui";
+import { extractTodayHabits } from "@ordo-todo/api-client";
 
 interface HabitsWidgetProps {
   accentColor?: string;
@@ -28,7 +30,9 @@ export function HabitsWidget({ accentColor = "#10B981", className }: HabitsWidge
   const uncompleteHabit = useUncompleteHabit();
 
   // API returns Habit[] directly - transform to widget format
-  const habitsData = Array.isArray(todayData) ? todayData : [];
+  // GET /habits/today devuelve { habits, grouped, summary }: antes se
+  // esperaba un array y el widget siempre salía vacío.
+  const habitsData = extractTodayHabits(todayData);
   
   // Calculate summary from habits data
   const summary = {
@@ -56,7 +60,11 @@ export function HabitsWidget({ accentColor = "#10B981", className }: HabitsWidge
   return (
     <SharedHabitsWidget
       className={className}
-      habits={habitsData}
+      habits={
+        habitsData as unknown as ComponentProps<
+          typeof SharedHabitsWidget
+        >["habits"]
+      }
       summary={summary}
       isLoading={isLoading}
       accentColor={accentColor}
