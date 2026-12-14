@@ -29,7 +29,7 @@ services:
   # las migraciones. pg17 desde el 29-nov (dump/restore desde pg16; el volumen
   # pg16 anterior queda como rollback).
   postgres:
-    image: pgvector/pgvector:0.8.7-pg17
+    image: pgvector/pgvector:1.0.0-pg17
     container_name: ordo-postgres-dev
     restart: unless-stopped
     environment:
