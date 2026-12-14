@@ -12,7 +12,7 @@
     "@ordo-todo/config": "^1.0.0",
     "@ordo-todo/styles": "^1.0.0",
     "@ordo-todo/ui": "^1.0.0",
-    "framer-motion": "^14.12.0",
+    "framer-motion": "^15.0.2",
     "lucide-react": "^1.87.0",
     "next": "^16.5.0",
     "next-intl": "^4.16.3",
