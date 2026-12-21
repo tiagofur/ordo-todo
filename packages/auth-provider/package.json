@@ -37,8 +37,8 @@
   },
   "devDependencies": {
     "@ordo-todo/typescript-config": "*",
-    "@tanstack/react-query": "^5.108.4",
-    "@types/react": "^19.3.0",
+    "@tanstack/react-query": "^5.108.8",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
